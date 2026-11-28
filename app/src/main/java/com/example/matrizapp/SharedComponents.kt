@@ -40,7 +40,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-val ESTADOS_MATRIZ = listOf("APP", "Retorno", "Pagado", "PASE", "FILTRAR", "Mano")
+val ESTADOS_MATRIZ = listOf("APP", "Retorno", "Pagado", "PASE", "FILTRAR", "Mano", "Mal Zonificada", "Mal Punteada")
 
 /** Ubicación leída del GPS con su error estimado en metros. */
 data class UbicacionGps(val coordenadas: String, val precisionM: Float)
