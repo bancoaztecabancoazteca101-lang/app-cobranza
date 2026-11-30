@@ -217,12 +217,20 @@ fun ContactActionsRow(numTT: String?, ref1: String? = null, ref2: String? = null
 fun ContactFieldRow(label: String, numero: String?, whatsApp: Boolean = true, whatsAppNegocio: Boolean = label.contains("TT", ignoreCase = true)) {
     if (numero.isNullOrBlank()) return
     val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("$label: $numero", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        // Tocar el número lo copia directo al portapapeles (Android 13+ ya avisa solo; antes se avisa con un Toast).
+        Text(
+            "$label: $numero", style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f).clickable {
+                clipboard.setText(androidx.compose.ui.text.AnnotatedString(numero.trim()))
+                if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "$label copiado", Toast.LENGTH_SHORT).show()
+            }
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(modifier = Modifier.size(34.dp), onClick = {
                 context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$numero")))
