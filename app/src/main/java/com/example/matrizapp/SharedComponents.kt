@@ -596,13 +596,25 @@ fun MatrizFullFormDialog(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        // Días apertura y Sem apertura ahora se pueden corregir a mano. Se guarda solo Días apertura;
+                        // Sem apertura sale de ahí. Si se escribe la semana, se guarda el primer día de esa semana.
+                        // Si luego se cambia Días atraso, apertura se vuelve a calcular y pisa lo escrito.
                         OutlinedTextField(
-                            value = diasApertura, onValueChange = {}, readOnly = true, label = { Text("Días apertura") },
+                            value = diasApertura,
+                            onValueChange = { nuevo -> diasApertura = nuevo.filter { it.isDigit() }.take(3) },
+                            label = { Text("Días apertura") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = diasApertura.toIntOrNull()?.let { diasAperturaASemanas(it).toString() } ?: "",
-                            onValueChange = {}, readOnly = true, label = { Text("Sem apertura") },
+                            onValueChange = { nuevo ->
+                                val digitos = nuevo.filter { it.isDigit() }.take(1)
+                                if (digitos.isEmpty()) diasApertura = ""
+                                else digitos.toInt().takeIf { it in 0..8 }?.let { diasApertura = primerDiaDeSemanaApertura(it).toString() }
+                            },
+                            label = { Text("Sem apertura") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -1534,6 +1546,13 @@ fun calcularDiasApertura(diasAtraso: Int, hoy: java.util.Calendar = java.util.Ca
  * menos de 27 = 4, menos de 34 = 5, menos de 41 = 6, menos de 48 = 7, 48 o más = 8. Tabla base: 1 a 6, 6 a 13, ... 41 a 48
  * (el límite superior ya pertenece a la semana siguiente). 0 días = 0 (no traía atraso el lunes). */
 fun diasAperturaASemanas(dias: Int): Int = if (dias < 1) 0 else ((dias + 1) / 7) + 1
+
+/** Inverso de [diasAperturaASemanas]: el primer día de apertura que cae en esa semana (0 -> 0, 1 -> 1, 2 -> 6, 6 -> 34, 8 -> 48). */
+fun primerDiaDeSemanaApertura(semana: Int): Int = when {
+    semana <= 0 -> 0
+    semana == 1 -> 1
+    else -> 7 * semana - 8
+}
 
 /** Mismo patrón de 4 bloques que `patronCu` en PaseFotoImport.kt (CU formato
  * 01-01-01627-89102: 2-2-5-5 dígitos), pero tolerante al separador: en fotos tomadas con
