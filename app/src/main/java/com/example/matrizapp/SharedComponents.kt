@@ -228,7 +228,7 @@ fun ContactFieldRow(label: String, numero: String?, whatsApp: Boolean = true, wh
             "$label: $numero", style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f).clickable {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(numero.trim()))
-                if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "$label copiado", Toast.LENGTH_SHORT).show()
+                if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, "$label copiado", Toast.LENGTH_SHORT).show()
             }
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
