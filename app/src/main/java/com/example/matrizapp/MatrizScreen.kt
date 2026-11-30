@@ -156,6 +156,7 @@ fun MatrizDetailDialog(
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { PortadaThumbnail(rawImageUrl = item.imagenUrl, driveHelper = driveHelper, size = 160.dp) }
                 AvisoMismaUbicacion(rememberCoincidenciasUbicacion(item.ubicacion, item.id), onAbrirRegistro)
+                AvisoNumerosRepetidos(rememberCoincidenciasNumeros(item.numTT, item.ref1, item.ref2, item.ref3, item.ref4, item.id), onAbrirRegistro)
                 Text("ID: ${item.id}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                 StatusBadge(item.estado)
                 Spacer(Modifier.height(2.dp))

@@ -641,6 +641,7 @@ fun MatrizFullFormDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier.fillMaxWidth()
                 )
+                AvisoNumerosRepetidos(rememberCoincidenciasNumeros(numTT, ref1, ref2, ref3, ref4, item?.id), onAbrirRegistro)
                 if (mostrarCamposExtra) {
                     OutlinedTextField(
                         value = ref3, onValueChange = { ref3 = it }, label = { Text("Ref 3") },
@@ -1771,6 +1772,98 @@ fun AvisoMismaUbicacion(coincidencias: List<CoincidenciaUbicacion>, onAbrir: ((S
                         }
                     } else {
                         Text("• ${it.nombre} (${it.distanciaM} m)", color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+// ───────── Aviso: números de contacto repetidos en otros registros ─────────
+// Mismo estilo que el aviso de misma ubicación (<10 m). Compara Num TT y Ref 1 a 4 de este registro contra
+// los mismos campos de TODOS los demás registros de Matriz (Room, offline). Solo avisa; no bloquea el guardado.
+
+/** Una coincidencia: el [numero] de [campoPropio] de este registro también está en [campoOtro] del registro [id]. */
+data class CoincidenciaNumero(val id: String, val nombre: String, val numero: String, val campoPropio: String, val campoOtro: String)
+
+private val PATRON_TELEFONO = Regex("""\+?\d[\d\s().-]{6,}\d""")
+
+/** Números comparables de un campo (puede traer varios o texto alrededor): solo dígitos y los últimos 10 (quita +52/044).
+ * Con menos de 8 dígitos no se considera teléfono y se ignora. */
+fun numerosDeTelefono(valor: String?): Set<String> {
+    if (valor.isNullOrBlank()) return emptySet()
+    return PATRON_TELEFONO.findAll(valor).mapNotNull { m ->
+        val d = m.value.filter { it.isDigit() }
+        if (d.length < 8) null else if (d.length > 10) d.takeLast(10) else d
+    }.toSet()
+}
+
+private fun camposTelefonoDe(r: MatrizEntity): List<Pair<String, String?>> =
+    listOf("Num TT" to r.numTT, "Ref 1" to r.ref1, "Ref 2" to r.ref2, "Ref 3" to r.ref3, "Ref 4" to r.ref4)
+
+/** Busca, fuera del hilo principal, otros registros que ya tengan alguno de los números escritos. */
+@Composable
+fun rememberCoincidenciasNumeros(
+    numTT: String?, ref1: String?, ref2: String?, ref3: String?, ref4: String?, excluirId: String?
+): List<CoincidenciaNumero> {
+    val todos = rememberTodosMatriz()
+    // Índice número -> dónde aparece; se arma solo cuando cambia la lista de registros, no por cada tecla.
+    val indice = remember(todos) {
+        val mapa = HashMap<String, MutableList<Triple<String, String, String>>>()
+        todos.forEach { r ->
+            camposTelefonoDe(r).forEach { (campo, valor) ->
+                numerosDeTelefono(valor).forEach { n -> mapa.getOrPut(n) { mutableListOf() }.add(Triple(r.id, r.nombre, campo)) }
+            }
+        }
+        mapa
+    }
+    return produceState(emptyList<CoincidenciaNumero>(), numTT, ref1, ref2, ref3, ref4, excluirId, indice) {
+        value = withContext(Dispatchers.Default) {
+            val propios = listOf("Num TT" to numTT, "Ref 1" to ref1, "Ref 2" to ref2, "Ref 3" to ref3, "Ref 4" to ref4)
+            val salida = mutableListOf<CoincidenciaNumero>()
+            propios.forEach { (campoPropio, valor) ->
+                numerosDeTelefono(valor).forEach { n ->
+                    indice[n]?.forEach { (id, nombre, campoOtro) ->
+                        if (id != excluirId) salida.add(CoincidenciaNumero(id, nombre, n, campoPropio, campoOtro))
+                    }
+                }
+            }
+            salida.distinct()
+        }
+    }.value
+}
+
+@Composable
+fun AvisoNumerosRepetidos(coincidencias: List<CoincidenciaNumero>, onAbrir: ((String) -> Unit)? = null) {
+    if (coincidencias.isEmpty()) return
+    var abierto by remember(coincidencias) { mutableStateOf(false) }
+    val registros = coincidencias.map { it.id }.distinct().size
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().clickable { abierto = !abierto }
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (registros == 1) "Hay un número repetido en 1 registro más" else "Hay números repetidos en $registros registros más",
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+            if (abierto) {
+                Spacer(Modifier.height(6.dp))
+                coincidencias.forEach {
+                    val texto = "• ${it.numero} (${it.campoPropio}) = ${it.campoOtro} de ${it.nombre}"
+                    if (onAbrir != null) {
+                        // Toca la línea para ir a ese registro en Matriz.
+                        TextButton(onClick = { onAbrir(it.id) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                            Text("$texto — Abrir en Matriz", color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                    } else {
+                        Text(texto, color = MaterialTheme.colorScheme.onErrorContainer)
                     }
                 }
             }
