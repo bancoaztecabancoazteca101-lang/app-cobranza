@@ -40,7 +40,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-val ESTADOS_MATRIZ = listOf("APP", "Retorno", "Pagado", "PASE", "FILTRAR", "Mano", "Mal Zonificada", "Mal Punteada")
+val ESTADOS_MATRIZ = listOf("APP", "Retorno", "Pagado", "PASE", "FILTRAR", "Mano", "Mal Zonificada", "Mal Punteada", "Plan")
 
 /** Ubicación leída del GPS con su error estimado en metros. */
 data class UbicacionGps(val coordenadas: String, val precisionM: Float)
@@ -401,6 +401,17 @@ fun compartirAudioSolicitudPorWhatsApp(context: android.content.Context, audioUr
         } catch (e2: Exception) {
             Toast.makeText(context, "No se pudo compartir el audio: ${e2.message}", Toast.LENGTH_SHORT).show()
         }
+    }
+}
+
+/** Línea "Status: Retorno" (Pagado, Plan, Mal Zonificada...) que va ARRIBA de los botones de teléfono/mensajes
+ * en las cartas y detalles. Si el registro no tiene status no ocupa espacio. */
+@Composable
+fun StatusLinea(estado: String?) {
+    if (estado.isNullOrBlank()) return
+    Row(Modifier.padding(vertical = 2.dp)) {
+        Text("Status: ", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+        Text(estado, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
     }
 }
 

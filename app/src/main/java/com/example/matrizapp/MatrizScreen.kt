@@ -161,6 +161,7 @@ fun MatrizDetailDialog(
                 StatusBadge(item.estado)
                 Spacer(Modifier.height(2.dp))
                 Text("Sem: ${item.semana}  ·  Req: ${formatearMontoMatriz(item.requisito)}")
+                StatusLinea(item.estado)
                 ContactFieldRow("Num TT", item.numTT)
                 ContactFieldRow("Ref 1", item.ref1)
                 ContactFieldRow("Ref 2", item.ref2)
@@ -261,6 +262,7 @@ fun MatrizItemCard(
                         if (!capitales.isNullOrBlank()) Text("Capitales: ${formatearMontoMatriz(capitales)}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                StatusLinea(item.estado)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     ContactActionsRow(numTT = item.numTT, ref1 = item.ref1, ubicacion = item.ubicacion)
                     Spacer(Modifier.weight(1f))

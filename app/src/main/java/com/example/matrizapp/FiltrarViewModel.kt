@@ -30,7 +30,8 @@ data class CercanoDetalle(
     val ref4: String? = null,
     val ubicacion: String?,
     val distanciaM: Int,
-    val yaAgregado: Boolean = false
+    val yaAgregado: Boolean = false,
+    val estado: String = ""
 )
 
 /** Una solicitud (solicitud_table) cuya ubicación (GPS) cae a <= 10 m del registro de Matriz de la
@@ -188,7 +189,8 @@ class FiltrarViewModel(
                     nombre = otro.nombre, numTT = otro.numTT, ref1 = otro.ref1, ref2 = otro.ref2,
                     ref3 = otro.ref3, ref4 = otro.ref4,
                     ubicacion = otro.ubicacion, distanciaM = metros.toInt(),
-                    yaAgregado = (item.id to otro.nombre) in agregados
+                    yaAgregado = (item.id to otro.nombre) in agregados,
+                    estado = otro.estado
                 )
             }
             FiltrarItem(

@@ -197,6 +197,7 @@ fun FiltrarDetailDialog(
                     if (index > 0) Divider()
                     Text(cercano.nombre, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     Text("${cercano.distanciaM} m de distancia", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    StatusLinea(cercano.estado)
                     ContactFieldRow("Num TT", cercano.numTT)
                     ContactFieldRow("Ref 1", cercano.ref1)
                     ContactFieldRow("Ref 2", cercano.ref2)
