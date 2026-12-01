@@ -158,10 +158,11 @@ fun MatrizDetailDialog(
                 AvisoMismaUbicacion(rememberCoincidenciasUbicacion(item.ubicacion, item.id), onAbrirRegistro)
                 AvisoNumerosRepetidos(rememberCoincidenciasNumeros(item.numTT, item.ref1, item.ref2, item.ref3, item.ref4, item.id), onAbrirRegistro)
                 Text("ID: ${item.id}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                StatusBadge(item.estado)
-                Spacer(Modifier.height(2.dp))
-                Text("Sem: ${item.semana}  ·  Req: ${formatearMontoMatriz(item.requisito)}")
-                StatusLinea(item.estado)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sem: ${item.semana}  ·  Req: ${formatearMontoMatriz(item.requisito)}", modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(8.dp))
+                    StatusLinea(item.estado, conEtiqueta = false)
+                }
                 ContactFieldRow("Num TT", item.numTT)
                 ContactFieldRow("Ref 1", item.ref1)
                 ContactFieldRow("Ref 2", item.ref2)
@@ -262,7 +263,6 @@ fun MatrizItemCard(
                         if (!capitales.isNullOrBlank()) Text("Capitales: ${formatearMontoMatriz(capitales)}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                StatusLinea(item.estado)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     ContactActionsRow(numTT = item.numTT, ref1 = item.ref1, ubicacion = item.ubicacion)
                     Spacer(Modifier.weight(1f))

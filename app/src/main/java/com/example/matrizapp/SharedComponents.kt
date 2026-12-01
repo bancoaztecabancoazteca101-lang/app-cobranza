@@ -407,10 +407,11 @@ fun compartirAudioSolicitudPorWhatsApp(context: android.content.Context, audioUr
 /** Línea "Status: Retorno" (Pagado, Plan, Mal Zonificada...) que va ARRIBA de los botones de teléfono/mensajes
  * en las cartas y detalles. Si el registro no tiene status no ocupa espacio. */
 @Composable
-fun StatusLinea(estado: String?) {
+fun StatusLinea(estado: String?, conEtiqueta: Boolean = true) {
     if (estado.isNullOrBlank()) return
-    Row(Modifier.padding(vertical = 2.dp)) {
-        Text("Status: ", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
+    // conEtiqueta = false: solo el valor en negritas, para ir a la derecha de otra fila sin alargar la tarjeta.
+    Row(if (conEtiqueta) Modifier.padding(vertical = 2.dp) else Modifier) {
+        if (conEtiqueta) Text("Status: ", style = MaterialTheme.typography.bodyMedium, color = Color.Gray)
         Text(estado, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
     }
 }
