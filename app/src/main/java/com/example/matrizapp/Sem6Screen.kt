@@ -191,7 +191,7 @@ fun Sem6Screen(viewModel: Sem6ViewModel, searchQuery: String = "", onOpenMatriz:
         val aCambiar = cambios.filter { it.cambia }
         AlertDialog(
             onDismissRequest = { if (!aplicandoCapital) propuestaCapital = null },
-            title = { Text("Capital desde la foto") },
+            title = { Text("Capital y pago desde la foto") },
             text = {
                 Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -201,11 +201,13 @@ fun Sem6Screen(viewModel: Sem6ViewModel, searchQuery: String = "", onOpenMatriz:
                     if (filasLeidas == 0) Text("No se pudo leer la tabla. Prueba con una foto más nítida y de frente.", color = ClayRedText, style = MaterialTheme.typography.bodySmall)
                     aCambiar.forEach { c ->
                         Text(
-                            "${c.item.nombre}${if (c.porCu) "" else " (por nombre)"}\n${if (c.capitalActual.isBlank()) "sin capital" else formatearReq(c.capitalActual)} → ${formatearReq(c.nuevoCapital)}",
+                            "${c.item.nombre}${if (c.porCu) "" else " (por nombre)"}" +
+                                (if (c.cambiaCapital) "\nCapital: ${if (c.capitalActual.isBlank()) "sin capital" else formatearReq(c.capitalActual)} → ${formatearReq(c.nuevoCapital)}" else "") +
+                                (if (c.cambiaPago) "\nAbono: ${if (c.pagoActual.isBlank()) "sin abono" else formatearReq(c.pagoActual)} → ${formatearReq(c.nuevoPago ?: "")}" else ""),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    if (cambios.isNotEmpty() && aCambiar.isEmpty()) Text("Todos los capitales ya coinciden con la foto.", style = MaterialTheme.typography.bodySmall)
+                    if (cambios.isNotEmpty() && aCambiar.isEmpty()) Text("Capital y pago ya coinciden con la foto.", style = MaterialTheme.typography.bodySmall)
                     val sinCoincidencia = allItems.filter { i -> cambios.none { it.item.id == i.id } }
                     if (sinCoincidencia.isNotEmpty()) {
                         Text("Sin coincidencia en la foto (no se tocan): ${sinCoincidencia.joinToString { it.nombre }}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -217,7 +219,7 @@ fun Sem6Screen(viewModel: Sem6ViewModel, searchQuery: String = "", onOpenMatriz:
                     onClick = {
                         viewModel.aplicarCapitales(aCambiar) { ok, fallidos ->
                             propuestaCapital = null
-                            android.widget.Toast.makeText(contextFoto, if (fallidos == 0) "Capital actualizado en $ok registros" else "Actualizados $ok, fallaron $fallidos", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(contextFoto, if (fallidos == 0) "Capital y abono actualizados en $ok registros" else "Actualizados $ok, fallaron $fallidos", android.widget.Toast.LENGTH_LONG).show()
                         }
                     },
                     enabled = aCambiar.isNotEmpty() && !aplicandoCapital

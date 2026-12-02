@@ -158,7 +158,10 @@ class Sem6ViewModel(
             var ok = 0; var fallidos = 0
             for (c in cambios) {
                 try {
-                    if (sem6Dao.actualizarCapital(_semanaSeleccionada.value, c.item.id, c.nuevoCapital) > 0) ok++ else fallidos++
+                    // El Pago de la foto va al Abono; si la tabla no trae Pago, el Abono no se toca.
+                    val filas = if (c.nuevoPago != null) sem6Dao.actualizarCapitalYAbono(_semanaSeleccionada.value, c.item.id, c.nuevoCapital, c.nuevoPago)
+                                else sem6Dao.actualizarCapital(_semanaSeleccionada.value, c.item.id, c.nuevoCapital)
+                    if (filas > 0) ok++ else fallidos++
                 } catch (e: Exception) { fallidos++ }
             }
             _aplicandoCapital.value = false

@@ -54,6 +54,9 @@ interface Sem6Dao {
     @Query("UPDATE sem6_registro_table SET capital = :capital WHERE hoja = :hoja AND id = :id")
     suspend fun actualizarCapital(hoja: String, id: String, capital: String): Int
 
+    @Query("UPDATE sem6_registro_table SET capital = :capital, abono = :abono WHERE hoja = :hoja AND id = :id")
+    suspend fun actualizarCapitalYAbono(hoja: String, id: String, capital: String, abono: String): Int
+
     @Query("UPDATE sem6_registro_table SET colonia = :colonia WHERE hoja = :hoja AND id = :id")
     suspend fun actualizarColonia(hoja: String, id: String, colonia: String): Int
 
