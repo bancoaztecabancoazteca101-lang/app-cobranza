@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,9 +37,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 private data class FotoPendiente(val textoOcr: String, val candidatos: List<MatrizEntity>)
-
-/** Status que exporta el botón rápido de "hoy". */
-private val ESTADOS_EXPORTACION_RAPIDA = listOf("Mal Zonificada", "Mal Punteada")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,36 +86,26 @@ fun ExportarMatrizScreen(viewModel: MatrizViewModel) {
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Spacer(Modifier.height(4.dp))
             Text("Selecciona los clientes que quieres incluir. La información exportada se toma completa desde Matriz.", style = MaterialTheme.typography.bodyMedium)
-            // Atajo: solo Mal Zonificada y Mal Punteada con fecha de HOY, directo a Excel (no toca la selección manual).
-            OutlinedButton(
-                onClick = {
-                    val cal = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
-                    val ini = cal.timeInMillis
-                    val fin = ini + 24L * 60 * 60 * 1000
-                    val malos = todos.filter { r ->
-                        val f = r.fecha
-                        f != null && f >= ini && f < fin && ESTADOS_EXPORTACION_RAPIDA.any { it.equals(r.estado.trim(), ignoreCase = true) }
-                    }.sortedWith(compareBy({ it.estado }, { it.fecha ?: 0L }, { it.nombre }))
-                    if (malos.isEmpty()) {
-                        Toast.makeText(context, "Hoy no hay registros Mal Zonificada ni Mal Punteada.", Toast.LENGTH_LONG).show()
-                    } else {
-                        generandoMalos = true
-                        scope.launch {
-                            try {
-                                val resultado = generarExcelMatrizConUrls(context, malos, "mal_zonificada_punteada")
-                                abrirArchivoExcel(context, resultado.archivo)
-                                val z = malos.count { it.estado.trim().equals("Mal Zonificada", true) }
-                                Toast.makeText(context, "Excel de hoy: $z Mal Zonificada, ${malos.size - z} Mal Punteada.", Toast.LENGTH_LONG).show()
-                            } catch (e: Exception) { Toast.makeText(context, "No se pudo generar el Excel: ${e.message ?: "error"}", Toast.LENGTH_LONG).show() }
-                            finally { generandoMalos = false }
-                        }
+            // Dos modos: selección manual (como siempre) o filtro por SEMANA ACTUAL + día + status, como el Mapa.
+            var modoSemana by remember { mutableStateOf(false) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !modoSemana, onClick = { modoSemana = false }, label = { Text("Manual") })
+                FilterChip(selected = modoSemana, onClick = { modoSemana = true }, label = { Text("Semana actual") })
+            }
+            if (modoSemana) {
+                ExportarPorSemanaSeccion(todos = todos, generando = generandoMalos) { lista, prefijo ->
+                    generandoMalos = true
+                    scope.launch {
+                        try {
+                            val resultado = generarExcelMatrizConUrls(context, lista, prefijo)
+                            abrirArchivoExcel(context, resultado.archivo)
+                            Toast.makeText(context, "Excel generado: ${lista.size} registros.", Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "No se pudo generar el Excel: ${e.message ?: "error"}", Toast.LENGTH_LONG).show()
+                        } finally { generandoMalos = false }
                     }
-                },
-                enabled = !generando && !generandoMalos,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (generandoMalos) { CircularProgressIndicator(Modifier.width(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Generando…") }
-                else { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Mal Zonificada y Mal Punteada de hoy") }
+                }
+                return@Column
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = busqueda, onValueChange = { busqueda = it; mostrarResultados = it.isNotBlank() }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Nombre, TT o CU") }, leadingIcon = { Icon(Icons.Default.Search, null) }, trailingIcon = { if (busqueda.isNotBlank()) IconButton({ busqueda = ""; mostrarResultados = false }) { Icon(Icons.Default.Close, "Limpiar") } })
@@ -204,6 +192,114 @@ private fun abrirArchivoExcel(context: Context, archivo: File) {
 }
 
 private data class ResultadoExcel(val archivo: File, val totalFuentes: Int, val urlsEncontradas: Int)
+
+private val DIAS_CORTO_EXPORT = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
+private val DIAS_ARCHIVO_EXPORT = listOf("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+private val ESTADOS_INTERES_EXPORT = setOf("Mal Zonificada", "Mal Punteada")
+
+/** Lunes de la semana actual a las 00:00 (hora local). */
+private fun inicioSemanaExport(): Long {
+    val c = java.util.Calendar.getInstance()
+    c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0); c.set(java.util.Calendar.SECOND, 0); c.set(java.util.Calendar.MILLISECOND, 0)
+    val atrasLunes = (c.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7 // lunes=0 ... domingo=6
+    c.add(java.util.Calendar.DAY_OF_YEAR, -atrasLunes)
+    return c.timeInMillis
+}
+
+private fun sumarDiasExport(base: Long, dias: Int): Long {
+    val c = java.util.Calendar.getInstance()
+    c.timeInMillis = base
+    c.add(java.util.Calendar.DAY_OF_YEAR, dias)
+    return c.timeInMillis
+}
+
+private fun diaDelMesExport(millis: Long): Int =
+    java.util.Calendar.getInstance().apply { timeInMillis = millis }.get(java.util.Calendar.DAY_OF_MONTH)
+
+/** Filtro como el del Mapa: semana ACTUAL (lunes a domingo), un día o toda la semana, y status. Se exporta lo que se ve. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ColumnScope.ExportarPorSemanaSeccion(
+    todos: List<MatrizEntity>,
+    generando: Boolean,
+    onGenerar: (List<MatrizEntity>, String) -> Unit
+) {
+    val limites = remember { val ini = inicioSemanaExport(); (0..7).map { sumarDiasExport(ini, it) } } // 7 días + el lunes siguiente
+    val hoyIdx = remember { val ahora = System.currentTimeMillis(); (0..6).firstOrNull { ahora >= limites[it] && ahora < limites[it + 1] } }
+    var diaSel by remember { mutableStateOf(hoyIdx) }
+    var estadosSel by remember { mutableStateOf(ESTADOS_INTERES_EXPORT) } // vacío = todos los status
+
+    fun diaDe(r: MatrizEntity): Int { val f = r.fecha ?: 0L; return (0..6).firstOrNull { f >= limites[it] && f < limites[it + 1] } ?: 0 }
+
+    val baseSemana = remember(todos, estadosSel) {
+        todos.filter { r ->
+            val f = r.fecha
+            f != null && f >= limites[0] && f < limites[7] &&
+                (estadosSel.isEmpty() || estadosSel.any { it.equals(r.estado.trim(), ignoreCase = true) })
+        }
+    }
+    val conteo = remember(baseSemana) { (0..6).map { i -> baseSemana.count { diaDe(it) == i } } }
+    val visibles = remember(baseSemana, diaSel) {
+        (diaSel?.let { i -> baseSemana.filter { diaDe(it) == i } } ?: baseSemana)
+            .sortedWith(compareBy({ diaDe(it) }, { it.estado }, { it.fecha ?: 0L }, { it.nombre }))
+    }
+    val formatoFecha = remember { SimpleDateFormat("dd/MM HH:mm", Locale.US) }
+
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = diaSel == null, onClick = { diaSel = null }, label = { Text("Toda la semana · ${baseSemana.size}") })
+        (0..6).forEach { i ->
+            FilterChip(
+                selected = diaSel == i,
+                onClick = { diaSel = if (diaSel == i) null else i },
+                label = { Text("${DIAS_CORTO_EXPORT[i]} ${diaDelMesExport(limites[i])} · ${conteo[i]}") }
+            )
+        }
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Status:", style = MaterialTheme.typography.labelLarge)
+        ESTADOS_MATRIZ.forEach { e ->
+            FilterChip(
+                selected = e in estadosSel,
+                onClick = { estadosSel = if (e in estadosSel) estadosSel - e else estadosSel + e },
+                label = { Text(e) }
+            )
+        }
+    }
+    Text(
+        if (estadosSel.isEmpty()) "Sin filtro de status: se muestran todos." else "Solo: ${estadosSel.joinToString(" · ")}",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Divider()
+    if (visibles.isEmpty()) {
+        Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text("No hay registros con esos filtros.")
+            Text("La fecha es la del último guardado del registro.", style = MaterialTheme.typography.bodySmall)
+        }
+    } else {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(visibles, key = { it.id }) { r ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                        Text(r.nombre, style = MaterialTheme.typography.titleSmall)
+                        Text("${r.estado.ifBlank { "Sin status" }} · ${DIAS_CORTO_EXPORT[diaDe(r)]} ${formatoFecha.format(Date(r.fecha ?: 0L))}", style = MaterialTheme.typography.bodySmall)
+                        Text("TT: ${r.numTT} · Sem: ${r.semana}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+    val dia = diaSel
+    val etiqueta = if (dia == null) "toda la semana" else "${DIAS_CORTO_EXPORT[dia]} ${diaDelMesExport(limites[dia])}"
+    val prefijo = (if (dia == null) "semana" else DIAS_ARCHIVO_EXPORT[dia]) + "_" + (if (estadosSel == ESTADOS_INTERES_EXPORT) "mal_zonificada_punteada" else "matriz")
+    Button(
+        onClick = { onGenerar(visibles, prefijo) },
+        enabled = visibles.isNotEmpty() && !generando,
+        modifier = Modifier.fillMaxWidth().height(52.dp)
+    ) {
+        if (generando) { CircularProgressIndicator(Modifier.width(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Generando…") }
+        else { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Excel de $etiqueta (${visibles.size})") }
+    }
+}
 
 private suspend fun generarExcelMatrizConUrls(context: Context, registros: List<MatrizEntity>, prefijo: String = "matriz"): ResultadoExcel = withContext(Dispatchers.IO) {
     val carpeta = File(context.cacheDir, "exportaciones").apply { mkdirs() }
