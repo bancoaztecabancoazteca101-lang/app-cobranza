@@ -37,6 +37,9 @@ import java.util.zip.ZipOutputStream
 
 private data class FotoPendiente(val textoOcr: String, val candidatos: List<MatrizEntity>)
 
+/** Status que exporta el botón rápido de "hoy". */
+private val ESTADOS_EXPORTACION_RAPIDA = listOf("Mal Zonificada", "Mal Punteada")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportarMatrizScreen(viewModel: MatrizViewModel) {
@@ -49,6 +52,7 @@ fun ExportarMatrizScreen(viewModel: MatrizViewModel) {
     var procesando by remember { mutableStateOf(false) }
     var progreso by remember { mutableStateOf("") }
     var generando by remember { mutableStateOf(false) }
+    var generandoMalos by remember { mutableStateOf(false) }
     var limpiar by remember { mutableStateOf(false) }
     var pendientes by remember { mutableStateOf<List<FotoPendiente>>(emptyList()) }
 
@@ -84,6 +88,37 @@ fun ExportarMatrizScreen(viewModel: MatrizViewModel) {
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Spacer(Modifier.height(4.dp))
             Text("Selecciona los clientes que quieres incluir. La información exportada se toma completa desde Matriz.", style = MaterialTheme.typography.bodyMedium)
+            // Atajo: solo Mal Zonificada y Mal Punteada con fecha de HOY, directo a Excel (no toca la selección manual).
+            OutlinedButton(
+                onClick = {
+                    val cal = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+                    val ini = cal.timeInMillis
+                    val fin = ini + 24L * 60 * 60 * 1000
+                    val malos = todos.filter { r ->
+                        val f = r.fecha
+                        f != null && f >= ini && f < fin && ESTADOS_EXPORTACION_RAPIDA.any { it.equals(r.estado.trim(), ignoreCase = true) }
+                    }.sortedWith(compareBy({ it.estado }, { it.fecha ?: 0L }, { it.nombre }))
+                    if (malos.isEmpty()) {
+                        Toast.makeText(context, "Hoy no hay registros Mal Zonificada ni Mal Punteada.", Toast.LENGTH_LONG).show()
+                    } else {
+                        generandoMalos = true
+                        scope.launch {
+                            try {
+                                val resultado = generarExcelMatrizConUrls(context, malos, "mal_zonificada_punteada")
+                                abrirArchivoExcel(context, resultado.archivo)
+                                val z = malos.count { it.estado.trim().equals("Mal Zonificada", true) }
+                                Toast.makeText(context, "Excel de hoy: $z Mal Zonificada, ${malos.size - z} Mal Punteada.", Toast.LENGTH_LONG).show()
+                            } catch (e: Exception) { Toast.makeText(context, "No se pudo generar el Excel: ${e.message ?: "error"}", Toast.LENGTH_LONG).show() }
+                            finally { generandoMalos = false }
+                        }
+                    }
+                },
+                enabled = !generando && !generandoMalos,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (generandoMalos) { CircularProgressIndicator(Modifier.width(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Generando…") }
+                else { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Mal Zonificada y Mal Punteada de hoy") }
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = busqueda, onValueChange = { busqueda = it; mostrarResultados = it.isNotBlank() }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Nombre, TT o CU") }, leadingIcon = { Icon(Icons.Default.Search, null) }, trailingIcon = { if (busqueda.isNotBlank()) IconButton({ busqueda = ""; mostrarResultados = false }) { Icon(Icons.Default.Close, "Limpiar") } })
                 Spacer(Modifier.width(6.dp))
@@ -170,9 +205,9 @@ private fun abrirArchivoExcel(context: Context, archivo: File) {
 
 private data class ResultadoExcel(val archivo: File, val totalFuentes: Int, val urlsEncontradas: Int)
 
-private suspend fun generarExcelMatrizConUrls(context: Context, registros: List<MatrizEntity>): ResultadoExcel = withContext(Dispatchers.IO) {
+private suspend fun generarExcelMatrizConUrls(context: Context, registros: List<MatrizEntity>, prefijo: String = "matriz"): ResultadoExcel = withContext(Dispatchers.IO) {
     val carpeta = File(context.cacheDir, "exportaciones").apply { mkdirs() }
-    val archivo = File(carpeta, "matriz_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.xlsx")
+    val archivo = File(carpeta, "${prefijo}_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.xlsx")
     val driveHelper = (context.applicationContext as MainApplication).container.driveHelper
     data class Enlace(val fila: Int, val columna: Int, val url: String)
     val enlaces = mutableListOf<Enlace>()
