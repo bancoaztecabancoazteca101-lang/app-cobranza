@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -86,14 +88,14 @@ fun ExportarMatrizScreen(viewModel: MatrizViewModel) {
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Spacer(Modifier.height(4.dp))
             Text("Selecciona los clientes que quieres incluir. La información exportada se toma completa desde Matriz.", style = MaterialTheme.typography.bodyMedium)
-            // Dos modos: selección manual (como siempre) o filtro por SEMANA ACTUAL + día + status, como el Mapa.
-            var modoSemana by remember { mutableStateOf(false) }
+            // Dos modos: selección manual (como siempre) o filtros por semana del año / fecha fija / rango + status.
+            var modoFiltros by remember { mutableStateOf(false) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !modoSemana, onClick = { modoSemana = false }, label = { Text("Manual") })
-                FilterChip(selected = modoSemana, onClick = { modoSemana = true }, label = { Text("Semana actual") })
+                FilterChip(selected = !modoFiltros, onClick = { modoFiltros = false }, label = { Text("Manual") })
+                FilterChip(selected = modoFiltros, onClick = { modoFiltros = true }, label = { Text("Por fecha / semana") })
             }
-            if (modoSemana) {
-                ExportarPorSemanaSeccion(todos = todos, generando = generandoMalos) { lista, prefijo ->
+            if (modoFiltros) {
+                ExportarPorFiltrosSeccion(todos = todos, generando = generandoMalos) { lista, prefijo ->
                     generandoMalos = true
                     scope.launch {
                         try {
@@ -105,8 +107,8 @@ fun ExportarMatrizScreen(viewModel: MatrizViewModel) {
                         } finally { generandoMalos = false }
                     }
                 }
-                return@Column
             }
+            if (!modoFiltros) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = busqueda, onValueChange = { busqueda = it; mostrarResultados = it.isNotBlank() }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("Nombre, TT o CU") }, leadingIcon = { Icon(Icons.Default.Search, null) }, trailingIcon = { if (busqueda.isNotBlank()) IconButton({ busqueda = ""; mostrarResultados = false }) { Icon(Icons.Default.Close, "Limpiar") } })
                 Spacer(Modifier.width(6.dp))
@@ -172,6 +174,7 @@ fun ExportarMatrizScreen(viewModel: MatrizViewModel) {
                 if (generando) { CircularProgressIndicator(Modifier.width(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Generando…") } else { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Generar Excel (${seleccionados.size})") }
             }
             Spacer(Modifier.height(8.dp))
+            }
         }
     }
     if (limpiar) AlertDialog(onDismissRequest = { limpiar = false }, title = { Text("Limpiar selección") }, text = { Text("Se quitarán todos los clientes acumulados. Matriz no se modifica.") }, confirmButton = { TextButton({ seleccionados = emptyList(); limpiar = false }) { Text("Limpiar") } }, dismissButton = { TextButton({ limpiar = false }) { Text("Cancelar") } })
@@ -216,45 +219,129 @@ private fun sumarDiasExport(base: Long, dias: Int): Long {
 private fun diaDelMesExport(millis: Long): Int =
     java.util.Calendar.getInstance().apply { timeInMillis = millis }.get(java.util.Calendar.DAY_OF_MONTH)
 
-/** Filtro como el del Mapa: semana ACTUAL (lunes a domingo), un día o toda la semana, y status. Se exporta lo que se ve. */
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class ModoFiltroExport { SEMANA, FECHA, RANGO }
+
+private fun inicioDelDiaExport(millis: Long): Long =
+    java.util.Calendar.getInstance().apply {
+        timeInMillis = millis
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+/** Clave de día local (sirve para ordenar por día sin crear un Calendar por comparación). */
+private fun claveDiaExport(millis: Long): Long = (millis + java.util.TimeZone.getDefault().getOffset(millis)) / 86_400_000L
+
+/** Semana ISO (lunes a domingo, la semana 1 tiene el 4 de enero): (año ISO, número de semana). */
+private fun semanaIsoDe(millis: Long): Pair<Int, Int> {
+    val c = java.util.Calendar.getInstance()
+    c.firstDayOfWeek = java.util.Calendar.MONDAY; c.minimalDaysInFirstWeek = 4
+    c.timeInMillis = millis
+    return c.weekYear to c.get(java.util.Calendar.WEEK_OF_YEAR)
+}
+
+/** Lunes 00:00 de la semana ISO [semana] del año [anio]. */
+private fun lunesDeSemanaIso(anio: Int, semana: Int): Long {
+    val c = java.util.Calendar.getInstance()
+    c.firstDayOfWeek = java.util.Calendar.MONDAY; c.minimalDaysInFirstWeek = 4
+    c.clear()
+    c.setWeekDate(anio, semana.coerceIn(1, 53), java.util.Calendar.MONDAY)
+    return c.timeInMillis
+}
+
+private fun elegirFechaExport(context: Context, inicial: Long, onFecha: (Long) -> Unit) {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = inicial }
+    android.app.DatePickerDialog(context, { _, y, m, d ->
+        onFecha(java.util.Calendar.getInstance().apply { clear(); set(y, m, d, 0, 0, 0) }.timeInMillis)
+    }, c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH)).show()
+}
+
+/** Filtros para exportar: por SEMANA del año (ej. la 13), por FECHA fija o por RANGO de fechas, más el status.
+ * La semana permite elegir un día (Lun-Dom) o toda la semana. Se exporta exactamente lo que se ve en la lista. */
 @Composable
-private fun ColumnScope.ExportarPorSemanaSeccion(
+private fun ColumnScope.ExportarPorFiltrosSeccion(
     todos: List<MatrizEntity>,
     generando: Boolean,
     onGenerar: (List<MatrizEntity>, String) -> Unit
 ) {
-    val limites = remember { val ini = inicioSemanaExport(); (0..7).map { sumarDiasExport(ini, it) } } // 7 días + el lunes siguiente
-    val hoyIdx = remember { val ahora = System.currentTimeMillis(); (0..6).firstOrNull { ahora >= limites[it] && ahora < limites[it + 1] } }
-    var diaSel by remember { mutableStateOf(hoyIdx) }
+    val context = LocalContext.current
+    val hoy = remember { inicioDelDiaExport(System.currentTimeMillis()) }
+    var modo by remember { mutableStateOf(ModoFiltroExport.SEMANA) }
+    var lunes by remember { mutableStateOf(inicioSemanaExport()) }
+    fun hoyEnSemana(l: Long): Int? = (0..6).firstOrNull { sumarDiasExport(l, it) == hoy }
+    var diaSel by remember { mutableStateOf(hoyEnSemana(lunes)) }
+    var fechaFija by remember { mutableStateOf(hoy) }
+    var desde by remember { mutableStateOf(hoy) }
+    var hasta by remember { mutableStateOf(hoy) }
     var estadosSel by remember { mutableStateOf(ESTADOS_INTERES_EXPORT) } // vacío = todos los status
+    var dialogoSemana by remember { mutableStateOf(false) }
 
-    fun diaDe(r: MatrizEntity): Int { val f = r.fecha ?: 0L; return (0..6).firstOrNull { f >= limites[it] && f < limites[it + 1] } ?: 0 }
+    val limites = remember(lunes) { (0..7).map { sumarDiasExport(lunes, it) } } // 7 días + el lunes siguiente
+    val (anioIso, semanaIso) = remember(lunes) { semanaIsoDe(lunes) }
+    val fCorta = remember { SimpleDateFormat("d MMM", Locale("es", "MX")) }
+    val fLarga = remember { SimpleDateFormat("dd/MM/yyyy", Locale.US) }
+    val fItem = remember { SimpleDateFormat("EEE dd/MM HH:mm", Locale("es", "MX")) }
 
-    val baseSemana = remember(todos, estadosSel) {
-        todos.filter { r ->
-            val f = r.fecha
-            f != null && f >= limites[0] && f < limites[7] &&
-                (estadosSel.isEmpty() || estadosSel.any { it.equals(r.estado.trim(), ignoreCase = true) })
+    fun pasaStatus(r: MatrizEntity) = estadosSel.isEmpty() || estadosSel.any { it.equals(r.estado.trim(), ignoreCase = true) }
+
+    // Ventana de fechas [ini, fin) según el modo.
+    val ini: Long
+    val fin: Long
+    when (modo) {
+        ModoFiltroExport.SEMANA -> { val d = diaSel; ini = if (d == null) limites[0] else limites[d]; fin = if (d == null) limites[7] else limites[d + 1] }
+        ModoFiltroExport.FECHA -> { ini = fechaFija; fin = sumarDiasExport(fechaFija, 1) }
+        ModoFiltroExport.RANGO -> { ini = minOf(desde, hasta); fin = sumarDiasExport(maxOf(desde, hasta), 1) }
+    }
+
+    // Conteo por día para los chips de la semana (respeta el filtro de status).
+    val conteoSemana = remember(todos, estadosSel, lunes) {
+        val enSemana = todos.filter { r -> val f = r.fecha; f != null && f >= limites[0] && f < limites[7] && pasaStatus(r) }
+        (0..6).map { i -> enSemana.count { (it.fecha ?: 0L) >= limites[i] && (it.fecha ?: 0L) < limites[i + 1] } }
+    }
+    val visibles = remember(todos, estadosSel, ini, fin) {
+        todos.filter { r -> val f = r.fecha; f != null && f >= ini && f < fin && pasaStatus(r) }
+            .sortedWith(compareBy({ claveDiaExport(it.fecha ?: 0L) }, { it.estado }, { it.fecha ?: 0L }, { it.nombre }))
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = modo == ModoFiltroExport.SEMANA, onClick = { modo = ModoFiltroExport.SEMANA }, label = { Text("Semana") })
+        FilterChip(selected = modo == ModoFiltroExport.FECHA, onClick = { modo = ModoFiltroExport.FECHA }, label = { Text("Fecha") })
+        FilterChip(selected = modo == ModoFiltroExport.RANGO, onClick = { modo = ModoFiltroExport.RANGO }, label = { Text("Rango") })
+    }
+
+    when (modo) {
+        ModoFiltroExport.SEMANA -> {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { lunes = sumarDiasExport(lunes, -7); diaSel = hoyEnSemana(lunes) }) { Icon(Icons.Default.KeyboardArrowLeft, "Semana anterior") }
+                TextButton(onClick = { dialogoSemana = true }, modifier = Modifier.weight(1f)) {
+                    Text("Semana $semanaIso · ${fCorta.format(Date(limites[0]))} – ${fCorta.format(Date(limites[6]))} $anioIso")
+                }
+                IconButton(onClick = { lunes = sumarDiasExport(lunes, 7); diaSel = hoyEnSemana(lunes) }) { Icon(Icons.Default.KeyboardArrowRight, "Semana siguiente") }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = diaSel == null, onClick = { diaSel = null }, label = { Text("Toda la semana · ${conteoSemana.sum()}") })
+                (0..6).forEach { i ->
+                    FilterChip(
+                        selected = diaSel == i,
+                        onClick = { diaSel = if (diaSel == i) null else i },
+                        label = { Text("${DIAS_CORTO_EXPORT[i]} ${diaDelMesExport(limites[i])} · ${conteoSemana[i]}") }
+                    )
+                }
+            }
+        }
+        ModoFiltroExport.FECHA -> {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { elegirFechaExport(context, fechaFija) { fechaFija = it } }) { Text("Fecha: ${fLarga.format(Date(fechaFija))}") }
+                TextButton(onClick = { fechaFija = hoy }) { Text("Hoy") }
+                TextButton(onClick = { fechaFija = sumarDiasExport(hoy, -1) }) { Text("Ayer") }
+            }
+        }
+        ModoFiltroExport.RANGO -> {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { elegirFechaExport(context, desde) { desde = it } }, modifier = Modifier.weight(1f)) { Text("Desde: ${fCorta.format(Date(desde))}") }
+                OutlinedButton(onClick = { elegirFechaExport(context, hasta) { hasta = it } }, modifier = Modifier.weight(1f)) { Text("Hasta: ${fCorta.format(Date(hasta))}") }
+            }
         }
     }
-    val conteo = remember(baseSemana) { (0..6).map { i -> baseSemana.count { diaDe(it) == i } } }
-    val visibles = remember(baseSemana, diaSel) {
-        (diaSel?.let { i -> baseSemana.filter { diaDe(it) == i } } ?: baseSemana)
-            .sortedWith(compareBy({ diaDe(it) }, { it.estado }, { it.fecha ?: 0L }, { it.nombre }))
-    }
-    val formatoFecha = remember { SimpleDateFormat("dd/MM HH:mm", Locale.US) }
 
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected = diaSel == null, onClick = { diaSel = null }, label = { Text("Toda la semana · ${baseSemana.size}") })
-        (0..6).forEach { i ->
-            FilterChip(
-                selected = diaSel == i,
-                onClick = { diaSel = if (diaSel == i) null else i },
-                label = { Text("${DIAS_CORTO_EXPORT[i]} ${diaDelMesExport(limites[i])} · ${conteo[i]}") }
-            )
-        }
-    }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Status:", style = MaterialTheme.typography.labelLarge)
         ESTADOS_MATRIZ.forEach { e ->
@@ -277,20 +364,29 @@ private fun ColumnScope.ExportarPorSemanaSeccion(
         }
     } else {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(visibles, key = { it.id }) { r ->
+            items(visibles) { r ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text(r.nombre, style = MaterialTheme.typography.titleSmall)
-                        Text("${r.estado.ifBlank { "Sin status" }} · ${DIAS_CORTO_EXPORT[diaDe(r)]} ${formatoFecha.format(Date(r.fecha ?: 0L))}", style = MaterialTheme.typography.bodySmall)
+                        Text("${r.estado.ifBlank { "Sin status" }} · ${fItem.format(Date(r.fecha ?: 0L))}", style = MaterialTheme.typography.bodySmall)
                         Text("TT: ${r.numTT} · Sem: ${r.semana}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         }
     }
-    val dia = diaSel
-    val etiqueta = if (dia == null) "toda la semana" else "${DIAS_CORTO_EXPORT[dia]} ${diaDelMesExport(limites[dia])}"
-    val prefijo = (if (dia == null) "semana" else DIAS_ARCHIVO_EXPORT[dia]) + "_" + (if (estadosSel == ESTADOS_INTERES_EXPORT) "mal_zonificada_punteada" else "matriz")
+
+    val etiqueta = when (modo) {
+        ModoFiltroExport.SEMANA -> diaSel?.let { "${DIAS_CORTO_EXPORT[it]} ${diaDelMesExport(limites[it])}" } ?: "toda la semana $semanaIso"
+        ModoFiltroExport.FECHA -> fLarga.format(Date(fechaFija))
+        ModoFiltroExport.RANGO -> "${fCorta.format(Date(ini))} – ${fCorta.format(Date(sumarDiasExport(fin, -1)))}"
+    }
+    val base = when (modo) {
+        ModoFiltroExport.SEMANA -> diaSel?.let { "${DIAS_ARCHIVO_EXPORT[it]}_sem$semanaIso" } ?: "semana$semanaIso"
+        ModoFiltroExport.FECHA -> "fecha_" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(fechaFija))
+        ModoFiltroExport.RANGO -> "rango_" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(ini)) + "_" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(sumarDiasExport(fin, -1)))
+    }
+    val prefijo = base + "_" + (if (estadosSel == ESTADOS_INTERES_EXPORT) "mal_zonificada_punteada" else if (estadosSel.isEmpty()) "todos" else "filtrado")
     Button(
         onClick = { onGenerar(visibles, prefijo) },
         enabled = visibles.isNotEmpty() && !generando,
@@ -298,6 +394,32 @@ private fun ColumnScope.ExportarPorSemanaSeccion(
     ) {
         if (generando) { CircularProgressIndicator(Modifier.width(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Generando…") }
         else { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Excel de $etiqueta (${visibles.size})") }
+    }
+
+    if (dialogoSemana) {
+        var textoSemana by remember { mutableStateOf(semanaIso.toString()) }
+        var textoAnio by remember { mutableStateOf(anioIso.toString()) }
+        AlertDialog(
+            onDismissRequest = { dialogoSemana = false },
+            title = { Text("Ir a una semana del año") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = textoSemana, onValueChange = { textoSemana = it.filter { c -> c.isDigit() }.take(2) }, label = { Text("Semana (1 a 53)") }, singleLine = true)
+                    OutlinedTextField(value = textoAnio, onValueChange = { textoAnio = it.filter { c -> c.isDigit() }.take(4) }, label = { Text("Año") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val s = textoSemana.toIntOrNull(); val a = textoAnio.toIntOrNull()
+                    if (s != null && a != null && s in 1..53 && a in 2000..2100) {
+                        lunes = lunesDeSemanaIso(a, s)
+                        diaSel = hoyEnSemana(lunes)
+                        dialogoSemana = false
+                    } else Toast.makeText(context, "Escribe una semana de 1 a 53 y un año válido.", Toast.LENGTH_SHORT).show()
+                }) { Text("Ir") }
+            },
+            dismissButton = { TextButton(onClick = { dialogoSemana = false }) { Text("Cancelar") } }
+        )
     }
 }
 
