@@ -256,6 +256,7 @@ private fun elegirFechaExport(context: Context, inicial: Long, onFecha: (Long) -
 
 /** Filtros para exportar: por SEMANA del año (ej. la 13), por FECHA fija o por RANGO de fechas, más el status.
  * La semana permite elegir un día (Lun-Dom) o toda la semana. Se exporta exactamente lo que se ve en la lista. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.ExportarPorFiltrosSeccion(
     todos: List<MatrizEntity>,
