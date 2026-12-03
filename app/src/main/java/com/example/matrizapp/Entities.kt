@@ -215,3 +215,14 @@ fun Sem6Item.toEntity(hoja: String) = Sem6RegistroEntity(
     colonia = colonia, visitas = visitas, ultimaFechaVisita = ultimaFechaVisita, numTT = numTT, seContiene = seContiene,
     susceptible = susceptible, observaciones = observaciones, capital = capital, abono = abono
 )
+
+/** Nota de la hoja Información (cursos, capacitaciones, información de la empresa). [adjuntos] es un JSON de AdjuntoInfo. */
+@Entity(tableName = "informacion_table")
+data class InformacionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val titulo: String,
+    val texto: String,
+    val adjuntos: String,
+    val creado: Long,
+    val actualizado: Long
+)

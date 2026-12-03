@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
                 val bolsaGerenciaVm: BolsaGerenciaViewModel = viewModel(factory = factory)
                 var searchInput by remember { mutableStateOf("") }
                 var searchQuery by remember { mutableStateOf("") }
+                var infoQueryPendiente by remember { mutableStateOf<String?>(null) } // búsqueda que se lleva a Información desde el aviso
                 var mapaOpenId by remember { mutableStateOf<String?>(null) }
                 // snapshotFlow: lee searchInput fuera de la composición. Antes cada tecla recomponía TODA la
                 // pantalla (NavHost incluido) solo para reiniciar el temporizador.
@@ -261,7 +262,7 @@ class MainActivity : ComponentActivity() {
                 val lastSyncLabel = if (isRefreshing) "Sincronizando…" else "Lista"
                 val navBackStackEntryForDrawer by navController.currentBackStackEntryAsState()
                 val currentRouteForDrawer = navBackStackEntryForDrawer?.destination?.route ?: Screen.Matriz.route
-                LaunchedEffect(currentRouteForDrawer) { searchInput = ""; searchQuery = "" }
+                LaunchedEffect(currentRouteForDrawer) { val pend = infoQueryPendiente; infoQueryPendiente = null; searchInput = pend.orEmpty(); searchQuery = pend.orEmpty() }
                 val backfillCuEnProgreso by matrizVm.backfillCuEnProgreso.collectAsState()
                 val backfillCuResultado by matrizVm.backfillCuResultado.collectAsState()
                 LaunchedEffect(backfillCuResultado) {
@@ -336,6 +337,24 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
+                            // Búsqueda general: si lo que escribes en la barra también está en Información (título, texto,
+                            // nombre de archivo o contenido de fotos/PDF), avisa y deja saltar a esas notas.
+                            val notasInfo by remember { container.database.informacionDao().observarTodas() }.collectAsState(initial = emptyList())
+                            val indiceInfo = remember(notasInfo) { construirIndiceInfo(notasInfo) }
+                            val coincidenciasInfo by androidx.compose.runtime.produceState(initialValue = 0, indiceInfo, searchQuery, currentRouteForDrawer) {
+                                value = if (searchQuery.length < 3 || currentRouteForDrawer == Screen.Informacion.route) 0
+                                        else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { buscarInformacion(searchQuery, indiceInfo).size }
+                            }
+                            if (coincidenciasInfo > 0) {
+                                Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), shape = MaterialTheme.shapes.small) {
+                                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(if (coincidenciasInfo == 1) "Información: 1 nota coincide" else "Información: $coincidenciasInfo notas coinciden", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                        TextButton(onClick = { infoQueryPendiente = searchQuery; navController.navigate(Screen.Informacion.route) { launchSingleTop = true } }) { Text("Ver") }
+                                    }
+                                }
+                            }
                             bannerMensaje?.let { message ->
                                 Surface(
                                     tonalElevation = 2.dp,
@@ -401,6 +420,7 @@ class MainActivity : ComponentActivity() {
                             composable(Screen.Notificaciones.route) { NotificacionesAppScreen(notificacionesApp, onLimpiar = { notificacionesApp.clear() }) }
                             composable(Screen.ExportarMatriz.route) { ExportarMatrizScreen(matrizVm) }
                             composable(Screen.Backup.route) { BackupScreen(container.backupManager) }
+                            composable(Screen.Informacion.route) { InformacionScreen(container.database.informacionDao(), searchQuery) }
                         }
                         }
                     }
@@ -431,6 +451,7 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
     object Notificaciones : Screen("notificaciones_app", "Notificaciones", Icons.Default.Notifications)
     object ExportarMatriz : Screen("exportar_matriz", "Exportar Matriz", Icons.Default.FileDownload)
     object Backup : Screen("backup", "Backup", Icons.Default.Backup)
+    object Informacion : Screen("informacion", "Información", Icons.Default.MenuBook)
     // Submenú de Control (no tienen entrada propia en el drawer -- solo se llega desde las
     // tarjetas dentro de ControlScreen: Penalización, Comisión, Avance, Bolsa Gerencia).
     object Penalizacion : Screen("penalizacion", "Tabla de Velocidades", Icons.Default.BarChart)
@@ -444,6 +465,6 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
 fun screenTitleFor(route: String): String = listOf(
     Screen.Matriz, Screen.PaseCartera, Screen.Solicitud, Screen.FiltroFecha, Screen.FiltroSemanal, Screen.Filtrar,
     Screen.Control, Screen.Ubi, Screen.Mapa, Screen.Sem6, Screen.Sms, Screen.SmsStatus, Screen.Llamadas, Screen.BloquesLlamada, Screen.SeguimientoPorDia,
-    Screen.PlantillasSms, Screen.RutaIA, Screen.Diagnostico, Screen.ExportarMatriz, Screen.Backup, Screen.Penalizacion,
+    Screen.PlantillasSms, Screen.RutaIA, Screen.Diagnostico, Screen.ExportarMatriz, Screen.Backup, Screen.Informacion, Screen.Penalizacion,
     Screen.Comision, Screen.Avance, Screen.BolsaGerencia
 ).find { it.route == route }?.title ?: ""

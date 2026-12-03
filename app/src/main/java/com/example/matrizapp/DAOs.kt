@@ -403,3 +403,21 @@ interface BolsaGerenciaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardar(item: BolsaGerenciaEntity)
 }
+
+@Dao
+interface InformacionDao {
+    @Query("SELECT * FROM informacion_table ORDER BY actualizado DESC")
+    fun observarTodas(): Flow<List<InformacionEntity>>
+
+    @Query("SELECT * FROM informacion_table WHERE id = :id")
+    suspend fun obtener(id: Long): InformacionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardar(nota: InformacionEntity): Long
+
+    @Query("UPDATE informacion_table SET adjuntos = :adjuntos WHERE id = :id")
+    suspend fun actualizarAdjuntos(id: Long, adjuntos: String): Int
+
+    @Query("DELETE FROM informacion_table WHERE id = :id")
+    suspend fun eliminar(id: Long): Int
+}

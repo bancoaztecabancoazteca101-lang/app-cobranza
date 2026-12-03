@@ -2,6 +2,7 @@
 <paths>
     <external-files-path name="my_images" path="Pictures" />
     <files-path name="my_audios" path="audios" />
+    <files-path name="informacion" path="informacion/" />
     <cache-path name="my_shared_cache" path="compartir/" />
     <cache-path name="exportaciones" path="exportaciones/" />
 </paths>
