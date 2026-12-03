@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -312,17 +313,20 @@ private fun EditorInformacion(nota: InformacionEntity?, dao: InformacionDao, onC
     var confirmarBorrar by remember { mutableStateOf(false) }
     var copiando by remember { mutableStateOf(false) }
 
-    val selectorArchivos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) {
-            copiando = true
-            scope.launch {
-                val copiados = withContext(Dispatchers.IO) { uris.mapNotNull { copiarAdjunto(context, it) } }
-                adjuntos.addAll(copiados)
-                copiando = false
-                if (copiados.size < uris.size) Toast.makeText(context, "Algún archivo no se pudo copiar.", Toast.LENGTH_SHORT).show()
-            }
+    /** Copia a la carpeta de la app los archivos elegidos (de la galería o del selector de archivos). */
+    fun agregarDesdeUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        copiando = true
+        scope.launch {
+            val copiados = withContext(Dispatchers.IO) { uris.mapNotNull { copiarAdjunto(context, it) } }
+            adjuntos.addAll(copiados)
+            copiando = false
+            if (copiados.size < uris.size) Toast.makeText(context, "Algún archivo no se pudo copiar.", Toast.LENGTH_SHORT).show()
         }
     }
+    val selectorArchivos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> agregarDesdeUris(uris) }
+    // Galería de imágenes (varias a la vez); "Cámara" sigue abriendo la cámara.
+    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> agregarDesdeUris(uris) }
     val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val archivo = fotoPendiente
         if (ok && archivo != null && archivo.exists() && archivo.length() > 0) adjuntos.add(AdjuntoInfo(archivo.name, archivo.absolutePath, "image/jpeg"))
@@ -363,12 +367,15 @@ private fun EditorInformacion(nota: InformacionEntity?, dao: InformacionDao, onC
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = titulo, onValueChange = { titulo = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = texto, onValueChange = { texto = it }, label = { Text("Texto") }, minLines = 8, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             val archivo = File(carpetaInformacion(context), "foto_${System.currentTimeMillis()}.jpg")
                             fotoPendiente = archivo
                             camara.launch(androidx.core.content.FileProvider.getUriForFile(context, AUTORIDAD_ARCHIVOS, archivo))
-                        }) { Icon(Icons.Default.PhotoCamera, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Foto") }
+                        }) { Icon(Icons.Default.PhotoCamera, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Cámara") }
+                        OutlinedButton(onClick = { galeria.launch("image/*") }, enabled = !copiando) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Galería")
+                        }
                         OutlinedButton(onClick = { selectorArchivos.launch(arrayOf("*/*")) }, enabled = !copiando) {
                             Icon(Icons.Default.AttachFile, contentDescription = null); Spacer(Modifier.width(6.dp)); Text(if (copiando) "Copiando…" else "Archivo / PDF")
                         }
