@@ -281,7 +281,7 @@ private fun ColumnScope.ExportarPorFiltrosSeccion(
     val fLarga = remember { SimpleDateFormat("dd/MM/yyyy", Locale.US) }
     val fItem = remember { SimpleDateFormat("EEE dd/MM HH:mm", Locale("es", "MX")) }
 
-    fun pasaStatus(r: MatrizEntity) = estadosSel.isEmpty() || estadosSel.any { it.equals(r.estado.trim(), ignoreCase = true) }
+    fun pasaStatus(r: MatrizEntity) = estadosSel.isEmpty() || estadosSel.any { tieneEstado(r.estado, it) }
 
     // Ventana de fechas [ini, fin) según el modo.
     val ini: Long

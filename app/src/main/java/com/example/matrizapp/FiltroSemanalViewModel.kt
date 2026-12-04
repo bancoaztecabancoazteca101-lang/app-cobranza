@@ -26,7 +26,7 @@ class FiltroSemanalViewModel(
 
     private fun armarSemana(todos: List<MatrizEntity>): List<DiaSemana> {
         val lunes = lunesActual()
-        val visibles = todos.filter { it.fecha != null && !it.estado.equals("PASE", ignoreCase = true) }
+        val visibles = todos.filter { it.fecha != null && !tieneEstado(it.estado, "PASE") }
         return (0..6).map { i ->
             val dia = lunes.plusDays(i.toLong())
             val ini = dia.atStartOfDay(zona).toInstant().toEpochMilli()

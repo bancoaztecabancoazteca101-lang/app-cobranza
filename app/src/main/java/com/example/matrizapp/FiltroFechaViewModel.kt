@@ -78,11 +78,11 @@ class FiltroFechaViewModel(
     }.flatMapLatest { p ->
         matrizSource.map { list ->
             val enRango = if (p.desde != null && p.hasta != null) {
-                list.filter { val f = it.fecha; f != null && f in p.desde..p.hasta && !it.estado.equals("PASE", ignoreCase = true) }
+                list.filter { val f = it.fecha; f != null && f in p.desde..p.hasta && !tieneEstado(it.estado, "PASE") }
             } else {
-                list.filter { !it.estado.equals("PASE", ignoreCase = true) }
+                list.filter { !tieneEstado(it.estado, "PASE") }
             }
-            val filtrada = if (p.soloPagados) enRango.filter { it.estado.equals("Pagado", ignoreCase = true) } else enRango
+            val filtrada = if (p.soloPagados) enRango.filter { esPagado(it.estado) } else enRango
             ordenar(filtrada, p.orden, p.loc)
         }
     }.flowOn(Dispatchers.Default)
@@ -95,8 +95,26 @@ class FiltroFechaViewModel(
     val totalCobradoRango: StateFlow<Double> = combine(_desde, _hasta) { d, h -> d to h }
         .flatMapLatest { (d, h) ->
             matrizSource.map { list ->
-                list.filter { val f = it.fecha; (d == null || h == null || (f != null && f in d..h)) && it.estado.equals("Pagado", ignoreCase = true) }
-                    .sumOf { it.montoCobrado ?: 0.0 }
+                list.filter { val f = it.fecha; (d == null || h == null || (f != null && f in d..h)) && esPagado(it.estado) }
+                    .sumOf { montoPagadoDe(it) }
+            }
+        }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    /** Monto de un registro Pagado: lo cobrado según el ticket; si se marcó Pagado a mano (sin ticket), su Req. */
+    private fun montoPagadoDe(r: MatrizEntity): Double {
+        val cobrado = r.montoCobrado ?: 0.0
+        return if (cobrado > 0.0) cobrado else r.requisito.replace(Regex("[^0-9.]"), "").toDoubleOrNull() ?: 0.0
+    }
+
+    /** Pagados marcados a mano (sin ticket leído): su Req. Se suma a los tickets para el TOTAL sin contar dos veces
+     * a un cliente que ya entró por su ticket. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val totalPagadoSinTicketRango: StateFlow<Double> = combine(_desde, _hasta) { d, h -> d to h }
+        .flatMapLatest { (d, h) ->
+            matrizSource.map { list ->
+                list.filter { val f = it.fecha; (d == null || h == null || (f != null && f in d..h)) && esPagado(it.estado) && (it.montoCobrado ?: 0.0) <= 0.0 }
+                    .sumOf { montoPagadoDe(it) }
             }
         }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
@@ -118,6 +136,10 @@ class FiltroFechaViewModel(
             if (d != null && h != null) ticketPagoDao.totalEnRango(d, h)
             else flowOf(0.0)
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    /** TOTAL de la barra: tickets leídos + clientes con status Pagado que no tienen ticket (cada cobro cuenta una sola vez). */
+    val totalGeneralRango: StateFlow<Double> = combine(totalTicketsRango, totalPagadoSinTicketRango) { a, b -> a + b }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
     fun setRangoFecha(desde: Long?, hasta: Long?) {
@@ -192,12 +214,14 @@ class FiltroFechaViewModel(
 
             // ── 1) Filtro Fecha (hoy) ──
             val candidatosHoy = matrizDao.getMatrizEnRango(inicioDeHoy(), finDeHoy())
-                .filter { !it.estado.equals("PASE", ignoreCase = true) }
+                .filter { !tieneEstado(it.estado, "PASE") }
             val busquedaFf = buscarClienteDeTicket(datos, candidatosHoy, { it.nombre }, { it.folioP })
             val matchFf = busquedaFf.match
             if (matchFf != null) {
                 val hora = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-                matrizDao.marcarPagadoConMonto(matchFf.id, datos.monto ?: 0.0, hora)
+                // Conserva el otro status del registro (máximo 2): queda "Pagado" más el que ya tenía.
+                val estadoNuevo = unirEstados((estadosDe(matchFf.estado).filterNot { it.equals("Pagado", ignoreCase = true) } + "Pagado").takeLast(MAX_ESTADOS))
+                matrizDao.marcarPagadoConMonto(matchFf.id, datos.monto ?: 0.0, hora, estadoNuevo)
                 visitaMapaDao.registrarVisitaHoy("M:${matchFf.id}", matchFf.nombre, matchFf.ubicacion, matchFf.id)
                 mensajes += if (datos.monto != null) "Marcado como Pagado: ${matchFf.nombre} ($montoTxt)"
                 else "Marcado como Pagado: ${matchFf.nombre} (no se detectó el monto, revísalo manualmente)"

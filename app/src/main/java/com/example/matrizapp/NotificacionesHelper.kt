@@ -14,7 +14,7 @@ import androidx.core.content.ContextCompat
 private const val CANAL_RETORNOS = "retornos_filtro_fecha"
 private const val PREFS_RETORNOS = "retornos_programados"
 private val ESTADOS_NOTIFICABLES = setOf("retorno", "app")
-private fun esEstadoNotificable(estado: String) = estado.trim().lowercase() in ESTADOS_NOTIFICABLES
+private fun esEstadoNotificable(estado: String) = estadosDe(estado).any { it.lowercase() in ESTADOS_NOTIFICABLES }
 
 class NotificacionesHelper(private val context: Context) {
     init { crearCanal() }
@@ -136,7 +136,7 @@ class NotificacionesHelper(private val context: Context) {
 
         fun mostrarNotificacion(context: Context, id: String, nombre: String, numTT: String?, estado: String?, colonia: String?, calle: String?, ubicacion: String?, requerido: String?) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-            val etiqueta = if (estado?.trim()?.lowercase() == "app") "App" else "Retorno"
+            val etiqueta = if (tieneEstado(estado, "app") && !tieneEstado(estado, "retorno")) "App" else "Retorno"
             val direccion = listOf(colonia?.trim(), calle?.trim()).filter { !it.isNullOrBlank() }.joinToString(" — ")
             val req = requerido?.trim()?.takeIf { it.isNotBlank() }
             val texto = when { !req.isNullOrBlank() && direccion.isNotBlank() -> "Requerido: $req\n$direccion"; !req.isNullOrBlank() -> "Requerido: $req"; direccion.isNotBlank() -> direccion; else -> "Es hora de contactar" }

@@ -172,7 +172,7 @@ class FiltrarViewModel(
         }
 
         val candidatos = todos.filter { item ->
-            val manual = item.estado.trim().equals("Filtrar", ignoreCase = true)
+            val manual = tieneEstado(item.estado, "Filtrar")
             if (manual) return@filter true
             // Una coincidencia específica con Solicitud sigue teniendo prioridad y no depende
             // de zona unidad ni del número de vecinos.

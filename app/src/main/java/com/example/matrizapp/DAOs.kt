@@ -48,6 +48,15 @@ interface Sem6Dao {
     @Query("UPDATE sem6_registro_table SET seContiene = :seContiene, susceptible = :susceptible, observaciones = :observaciones, capital = :capital, abono = :abono WHERE hoja = :hoja AND id = :id")
     suspend fun actualizarNotas(hoja: String, id: String, seContiene: String, susceptible: String, observaciones: String, capital: String, abono: String): Int
 
+    @Query("UPDATE sem6_registro_table SET seContiene = :seContiene, susceptible = :susceptible, observaciones = :observaciones, capital = :capital, abono = :abono, planes = :planes, visitas = :visitas WHERE hoja = :hoja AND id = :id")
+    suspend fun actualizarEdicion(hoja: String, id: String, seContiene: String, susceptible: String, observaciones: String, capital: String, abono: String, planes: String, visitas: Int): Int
+
+    @Query("UPDATE sem6_registro_table SET imagenUrl2 = :url WHERE hoja = :hoja AND id = :id")
+    suspend fun actualizarImagen2(hoja: String, id: String, url: String): Int
+
+    @Query("UPDATE sem6_registro_table SET imagenUrl3 = :url WHERE hoja = :hoja AND id = :id")
+    suspend fun actualizarImagen3(hoja: String, id: String, url: String): Int
+
     @Query("UPDATE sem6_registro_table SET susceptible = :valor WHERE hoja = :hoja AND id = :id")
     suspend fun actualizarSusceptible(hoja: String, id: String, valor: String): Int
 
@@ -171,8 +180,8 @@ interface MatrizDao {
     // FiltroFechaViewModel.registrarPagoDesdeTicket. montoCobrado es 100% local (no se sube
     // al Sheet, ver SyncWorker.syncMatriz), isDirty=1 solo sube estado/hora como cualquier
     // otro cambio de status.
-    @Query("UPDATE matriz_table SET estado = 'Pagado', montoCobrado = :monto, hora = :hora, isDirty = 1 WHERE id = :id")
-    suspend fun marcarPagadoConMonto(id: String, monto: Double, hora: String)
+    @Query("UPDATE matriz_table SET estado = :estado, montoCobrado = :monto, hora = :hora, isDirty = 1 WHERE id = :id")
+    suspend fun marcarPagadoConMonto(id: String, monto: Double, hora: String, estado: String = "Pagado")
     // Consulta puntual (no Flow) usada para el match por nombre del ticket de cobranza contra
     // los registros del día -- ver FiltroFechaViewModel.registrarPagoDesdeTicket.
     @Query("SELECT * FROM matriz_table WHERE fecha BETWEEN :desde AND :hasta")

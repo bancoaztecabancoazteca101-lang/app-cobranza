@@ -134,7 +134,13 @@ fun coincideBusqueda(texto: String?, query: String): Boolean {
 
 /** ¿El registro ya está Pagado? Un solo criterio para llamadas, SMS y bloques: tolera
  * mayúsculas y espacios sobrantes ("Pagado ", "PAGADO"). */
-fun esPagado(estado: String?): Boolean = estado?.trim().equals("Pagado", ignoreCase = true)
+/** Un registro puede tener hasta 2 status; se guardan en el mismo campo unidos con " + " (ej. "Plan + Mal Zonificada"). */
+const val SEPARADOR_ESTADOS = " + "
+const val MAX_ESTADOS = 2
+fun estadosDe(estado: String?): List<String> = estado.orEmpty().split("+").map { it.trim() }.filter { it.isNotEmpty() }
+fun tieneEstado(estado: String?, buscado: String): Boolean = estadosDe(estado).any { it.equals(buscado.trim(), ignoreCase = true) }
+fun unirEstados(lista: List<String>): String = lista.joinToString(SEPARADOR_ESTADOS)
+fun esPagado(estado: String?): Boolean = tieneEstado(estado, "Pagado")
 
 /** Últimos 10 dígitos de un teléfono: sirve para reconocer el MISMO número aunque venga con
  * lada, espacios o guiones distintos ("+52 55 1234 5678" == "5512345678"). */

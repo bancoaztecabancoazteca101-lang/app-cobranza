@@ -537,20 +537,7 @@ fun SolicitudFullFormDialog(
                     }
                 }
 
-                ExposedDropdownMenuBox(expanded = estadoMenuExpanded, onExpandedChange = { estadoMenuExpanded = it }) {
-                    OutlinedTextField(
-                        value = estado, onValueChange = {}, readOnly = true, label = { Text("Estado") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(estadoMenuExpanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = getStatusColor(estado))
-                    )
-                    ExposedDropdownMenu(expanded = estadoMenuExpanded, onDismissRequest = { estadoMenuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("(Sin status)") }, onClick = { estado = ""; estadoMenuExpanded = false })
-                        opciones.forEach { opcion ->
-                            DropdownMenuItem(text = { Text(opcion) }, onClick = { estado = opcion; estadoMenuExpanded = false })
-                        }
-                    }
-                }
+                SelectorEstados(valor = estado, opciones = opciones, etiqueta = "Estado") { estado = it }
 
                 if (item != null && (!item.imageUrl.isNullOrBlank() || !item.imageUrl2.isNullOrBlank() || !item.imageUrl3.isNullOrBlank() || !item.imageUrl4.isNullOrBlank())) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {

@@ -201,19 +201,24 @@ data class Sem6RegistroEntity(
     val susceptible: String = "",
     val observaciones: String = "",
     val capital: String = "",
-    val abono: String = ""
+    val abono: String = "",
+    val planes: String = "",
+    val imagenUrl2: String? = null,
+    val imagenUrl3: String? = null
 )
 
 fun Sem6RegistroEntity.toItem() = Sem6Item(
     nombre = nombre, sem = sem, req = req, id = id, cu = cu, imagenUrl = imagenUrl, colonia = colonia, visitas = visitas,
     ultimaFechaVisita = ultimaFechaVisita, numTT = numTT, ubicacion = ubicacion, seContiene = seContiene,
-    susceptible = susceptible, observaciones = observaciones, capital = capital, abono = abono
+    susceptible = susceptible, observaciones = observaciones, capital = capital, abono = abono,
+    planes = planes, imagenUrl2 = imagenUrl2, imagenUrl3 = imagenUrl3
 )
 
 fun Sem6Item.toEntity(hoja: String) = Sem6RegistroEntity(
     hoja = hoja, id = id, nombre = nombre, sem = sem, req = req, cu = cu, ubicacion = ubicacion, imagenUrl = imagenUrl,
     colonia = colonia, visitas = visitas, ultimaFechaVisita = ultimaFechaVisita, numTT = numTT, seContiene = seContiene,
-    susceptible = susceptible, observaciones = observaciones, capital = capital, abono = abono
+    susceptible = susceptible, observaciones = observaciones, capital = capital, abono = abono,
+    planes = planes, imagenUrl2 = imagenUrl2, imagenUrl3 = imagenUrl3
 )
 
 /** Nota de la hoja Información (cursos, capacitaciones, información de la empresa). [adjuntos] es un JSON de AdjuntoInfo. */

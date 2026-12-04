@@ -118,7 +118,7 @@ fun estaEnSemanaActual(fechaMillis: Long?): Boolean {
     return !fecha.isBefore(inicio) && !fecha.isAfter(inicio.plusDays(6))
 }
 
-fun esPaseDeLaSemanaActual(item: MatrizEntity): Boolean = item.estado.equals("PASE", true) && estaEnSemanaActual(item.fecha)
+fun esPaseDeLaSemanaActual(item: MatrizEntity): Boolean = tieneEstado(item.estado, "PASE") && estaEnSemanaActual(item.fecha)
 
 fun formatearMontoMatriz(req: String): String {
     val limpio = req.replace("[^0-9.]".toRegex(), "")
@@ -227,7 +227,7 @@ fun MatrizItemCard(
     resaltarPagado: Boolean = false,
     onEditClick: (() -> Unit)? = null
 ) {
-    val pagado = resaltarPagado && item.estado.equals("Pagado", ignoreCase = true)
+    val pagado = resaltarPagado && esPagado(item.estado)
     Card(
         onClick = onCardClick,
         modifier = Modifier.fillMaxWidth(),
@@ -235,25 +235,18 @@ fun MatrizItemCard(
             containerColor = if (pagado) ClayGreenContainer else MaterialTheme.colorScheme.surface
         )
     ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            PortadaThumbnail(item.imagenUrl, driveHelper)
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            PortadaThumbnail(item.imagenUrl, driveHelper, size = 64.dp)
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                    Text(item.nombre, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        StatusBadge(item.estado)
-                        IconButton(onClick = onDeleteClick, modifier = Modifier.size(32.dp)) {
-                            Icon(Icons.Default.Delete, contentDescription = "Eliminar registro", tint = Color.Gray)
-                        }
-                        if (onEditClick != null) {
-                            IconButton(onClick = onEditClick, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Edit, contentDescription = "Editar registro")
-                            }
-                        }
-                    }
+                    Text(item.nombre, style = MaterialTheme.typography.titleSmall, maxLines = 2, modifier = Modifier.weight(1f))
+                    StatusBadge(item.estado)
                 }
-                if (!item.folioP.isNullOrBlank()) Text("CU: ${item.folioP}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                ColoniaLabel(item.ubicacion)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!item.folioP.isNullOrBlank()) Text("CU: ${item.folioP}", style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    if (!item.diaPago.isNullOrBlank()) Text("Pago: ${item.diaPago}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1)
+                }
+                ColoniaLabel(item.ubicacion, compacto = true)
                 if (!contiene.isNullOrBlank() || !capitales.isNullOrBlank()) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -264,9 +257,10 @@ fun MatrizItemCard(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ContactActionsRow(numTT = item.numTT, ref1 = item.ref1, ubicacion = item.ubicacion)
-                    Spacer(Modifier.weight(1f))
-                    if (item.isDirty) Icon(Icons.Default.CloudUpload, contentDescription = null, tint = Color.Red, modifier = Modifier.size(18.dp))
+                    Box(Modifier.weight(1f)) { ContactActionsRow(numTT = item.numTT, ref1 = item.ref1, ubicacion = item.ubicacion) }
+                    if (item.isDirty) Icon(Icons.Default.CloudUpload, contentDescription = null, tint = Color.Red, modifier = Modifier.size(16.dp))
+                    if (onEditClick != null) IconButton(onClick = onEditClick, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Edit, contentDescription = "Editar registro", modifier = Modifier.size(20.dp)) }
+                    IconButton(onClick = onDeleteClick, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.Delete, contentDescription = "Eliminar registro", tint = Color.Gray, modifier = Modifier.size(20.dp)) }
                 }
             }
         }

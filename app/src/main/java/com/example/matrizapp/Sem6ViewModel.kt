@@ -116,12 +116,12 @@ class Sem6ViewModel(
 
     /** Guarda Se Contiene/Susceptible/Observaciones para un registro y actualiza la lista en
      * memoria de inmediato (optimista) para que el usuario vea el cambio sin esperar el refresh. */
-    fun guardarNotas(id: String, seContiene: String, susceptible: String, observaciones: String, capital: String, abono: String, onDone: (Boolean) -> Unit = {}) {
+    fun guardarNotas(id: String, seContiene: String, susceptible: String, observaciones: String, capital: String, abono: String, planes: String, visitas: Int, onDone: (Boolean) -> Unit = {}) {
         _isSavingNotas.value = true
         _errorNotas.value = null
         viewModelScope.launch {
             try {
-                val ok = sem6Dao.actualizarNotas(_semanaSeleccionada.value, id, seContiene, susceptible, observaciones, capital, abono) > 0
+                val ok = sem6Dao.actualizarEdicion(_semanaSeleccionada.value, id, seContiene, susceptible, observaciones, capital, abono, planes, visitas) > 0
                 if (!ok) _errorNotas.value = "No se encontró el registro en ${_semanaSeleccionada.value.replace("Cont-Sem-", "Semana ")}"
                 onDone(ok)
             } catch (e: Exception) {
@@ -130,6 +130,14 @@ class Sem6ViewModel(
             } finally {
                 _isSavingNotas.value = false
             }
+        }
+    }
+
+    /** Guarda la foto 2 o 3 del registro (la foto queda en este teléfono). url vacía = quitarla. */
+    fun guardarImagenExtra(id: String, slot: Int, url: String) {
+        viewModelScope.launch {
+            if (slot == 2) sem6Dao.actualizarImagen2(_semanaSeleccionada.value, id, url)
+            else sem6Dao.actualizarImagen3(_semanaSeleccionada.value, id, url)
         }
     }
 

@@ -453,7 +453,7 @@ class SheetsRepository(
     private suspend fun copiarPaseDesdeMatriz() {
         val registros = matrizDao.getAllMatriz().first()
         val yaCopiados = paseDao.getOrigenesYaCopiados().toSet()
-        val nuevos = registros.filter { it.estado.equals("PASE", ignoreCase = true) && estaEnSemanaActual(it.fecha) }
+        val nuevos = registros.filter { tieneEstado(it.estado, "PASE") && estaEnSemanaActual(it.fecha) }
             .filter { it.id !in yaCopiados }
             .map { m ->
                 PaseEntity(

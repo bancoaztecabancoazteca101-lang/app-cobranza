@@ -48,7 +48,7 @@ private fun enSemanaActual(fechaMillis: Long?): Boolean {
  * de filas que "GraficaSuma": Sem 1-2, Sem 3, Sem 4-6, Sem 7-9, Total 3-6. */
 private fun calcularRequerido(registros: List<MatrizEntity>, perteneceAlPeriodo: (Long?) -> Boolean): List<ControlEntity> {
     val delPeriodo = registros.mapNotNull { row ->
-        if (row.estado.equals("PASE", ignoreCase = true)) return@mapNotNull null
+        if (tieneEstado(row.estado, "PASE")) return@mapNotNull null
         val sem = row.semana.trim().toIntOrNull() ?: return@mapNotNull null
         if (!perteneceAlPeriodo(row.fecha)) return@mapNotNull null
         val req = row.requisito.replace(",", "").replace("$", "").trim().toDoubleOrNull() ?: 0.0

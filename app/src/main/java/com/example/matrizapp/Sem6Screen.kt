@@ -278,8 +278,8 @@ private fun formatCapitalTotal(v: Double): String {
 @Composable
 fun Sem6ItemCard(item: Sem6Item, driveHelper: DriveHelper, onClick: () -> Unit, matrizItem: MatrizEntity?, onOpenMatriz: () -> Unit) {
     val cardColor = when {
-        item.susceptible.equals("Recuperado", ignoreCase = true) -> ClayGreenContainer
-        item.susceptible.equals("Susceptible", ignoreCase = true) -> ClayYellowContainer
+        tieneEstado(item.susceptible, "Recuperado") -> ClayGreenContainer
+        tieneEstado(item.susceptible, "Susceptible") -> ClayYellowContainer
         else -> ClaySurface
     }
     ClayCard(onClick = onClick, containerColor = cardColor) {
@@ -346,6 +346,20 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
     var observaciones by remember(item.id) { mutableStateOf(item.observaciones) }
     var capital by remember(item.id) { mutableStateOf(item.capital) }
     var abono by remember(item.id) { mutableStateOf(item.abono) }
+    var planes by remember(item.id) { mutableStateOf(item.planes) }
+    var visitasTxt by remember(item.id) { mutableStateOf(item.visitas.toString()) }
+    var img2 by remember(item.id) { mutableStateOf(item.imagenUrl2) }
+    var img3 by remember(item.id) { mutableStateOf(item.imagenUrl3) }
+    var slotFoto by remember { mutableStateOf(2) }
+    var uriFoto by remember { mutableStateOf<android.net.Uri?>(null) }
+    val camaraExtra = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        val u = uriFoto
+        if (ok && u != null) {
+            if (slotFoto == 2) img2 = u.toString() else img3 = u.toString()
+            viewModel.guardarImagenExtra(item.id, slotFoto, u.toString())
+        }
+        uriFoto = null
+    }
     var susceptibleMenuExpanded by remember { mutableStateOf(false) }
     var mostrarConfirmarEliminar by remember { mutableStateOf(false) }
     val isSaving by viewModel.isSavingNotas.collectAsState()
@@ -373,12 +387,43 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     PortadaThumbnail(rawImageUrl = item.imagenUrl, driveHelper = driveHelper, size = 160.dp)
                 }
+                // Dos fotos más por registro (se toman con la cámara y quedan en este teléfono).
+                listOf(2 to img2, 3 to img3).forEach { (slot, url) ->
+                    Text("Imagen $slot", style = MaterialTheme.typography.labelMedium)
+                    ImagenCaptureBox(
+                        url = url,
+                        enabled = true,
+                        driveHelper = driveHelper,
+                        onClick = {
+                            slotFoto = slot
+                            val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "SEM6_${System.currentTimeMillis()}.jpg")
+                            val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
+                            uriFoto = uri
+                            camaraExtra.launch(uri)
+                        },
+                        onDelete = if (!url.isNullOrBlank()) ({
+                            if (slot == 2) img2 = "" else img3 = ""
+                            viewModel.guardarImagenExtra(item.id, slot, "")
+                        }) else null
+                    )
+                }
                 Text("Sem: ${item.sem}  ·  Req: ${formatearReq(item.req)}")
                 OutlinedTextField(
                     value = capital,
                     onValueChange = { input -> capital = input.filter { it.isDigit() || it == '.' } },
                     label = { Text("Capital") },
                     leadingIcon = { Text("$") },
+                    visualTransformation = MontoVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = planes,
+                    onValueChange = { input -> planes = input.filter { it.isDigit() || it == '.' } },
+                    label = { Text("Planes") },
+                    leadingIcon = { Text("$") },
+                    visualTransformation = MontoVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -387,7 +432,14 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                 if (item.colonia.isNotBlank()) Text("Colonia: ${item.colonia}")
                 CalleLabel(ubicacion = item.ubicacion, style = MaterialTheme.typography.bodyMedium)
                 if (item.ultimaFechaVisita.isNotBlank()) Text("Última vez: ${item.ultimaFechaVisita}")
-                Text("Visitas: ${item.visitas}")
+                OutlinedTextField(
+                    value = visitasTxt,
+                    onValueChange = { input -> visitasTxt = input.filter { it.isDigit() }.take(3) },
+                    label = { Text("Visitas") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 if (item.observaciones.isNotBlank()) {
                     Text("Observaciones: ${item.observaciones}", style = MaterialTheme.typography.bodyMedium)
                 }
@@ -410,6 +462,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     onValueChange = { input -> seContiene = input.filter { it.isDigit() || it == '.' } },
                     label = { Text("Se Contiene") },
                     leadingIcon = { Text("$") },
+                    visualTransformation = MontoVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -420,25 +473,13 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     onValueChange = { input -> abono = input.filter { it.isDigit() || it == '.' } },
                     label = { Text("Abono") },
                     leadingIcon = { Text("$") },
+                    visualTransformation = MontoVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                ExposedDropdownMenuBox(expanded = susceptibleMenuExpanded, onExpandedChange = { susceptibleMenuExpanded = it }) {
-                    OutlinedTextField(
-                        value = susceptible, onValueChange = {}, label = { Text("Status") },
-                        readOnly = true,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = susceptibleMenuExpanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor()
-                    )
-                    ExposedDropdownMenu(expanded = susceptibleMenuExpanded, onDismissRequest = { susceptibleMenuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("(Sin definir)") }, onClick = { susceptible = ""; susceptibleMenuExpanded = false })
-                        listOf("Susceptible", "Si", "No", "Recuperado").forEach { opcion ->
-                            DropdownMenuItem(text = { Text(opcion) }, onClick = { susceptible = opcion; susceptibleMenuExpanded = false })
-                        }
-                    }
-                }
+                SelectorEstados(valor = susceptible, opciones = listOf("Susceptible", "Si", "No", "Recuperado"), sinDefinir = "(Sin definir)") { susceptible = it }
 
                 OutlinedTextField(
                     value = observaciones,
@@ -466,7 +507,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
         confirmButton = {
             Button(
                 onClick = {
-                    viewModel.guardarNotas(item.id, seContiene, susceptible, observaciones, capital, abono) { ok ->
+                    viewModel.guardarNotas(item.id, seContiene, susceptible, observaciones, capital, abono, planes, visitasTxt.toIntOrNull() ?: item.visitas) { ok ->
                         if (ok) onDismiss()
                     }
                 },

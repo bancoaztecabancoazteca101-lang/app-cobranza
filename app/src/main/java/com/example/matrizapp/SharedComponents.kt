@@ -418,10 +418,16 @@ fun StatusLinea(estado: String?, conEtiqueta: Boolean = true) {
 
 @Composable
 fun StatusBadge(estado: String) {
-    if (estado.isBlank()) return
-    val color = getStatusColor(estado)
-    Surface(color = color.copy(alpha = 0.1f), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, color.copy(alpha = 0.5f))) {
-        Text(text = estado, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = color)
+    val lista = estadosDe(estado)
+    if (lista.isEmpty()) return
+    // Hasta 2 status: un chip por cada uno.
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        lista.forEach { uno ->
+            val color = getStatusColor(uno)
+            Surface(color = color.copy(alpha = 0.1f), shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, color.copy(alpha = 0.5f))) {
+                Text(text = uno, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = color)
+            }
+        }
     }
 }
 
@@ -688,20 +694,7 @@ fun MatrizFullFormDialog(
                 }
                 OutlinedTextField(value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
 
-                ExposedDropdownMenuBox(expanded = estadoMenuExpanded, onExpandedChange = { estadoMenuExpanded = it }) {
-                    OutlinedTextField(
-                        value = estado, onValueChange = { estado = it }, label = { Text("Status") },
-                        readOnly = true,
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = estadoMenuExpanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor()
-                    )
-                    ExposedDropdownMenu(expanded = estadoMenuExpanded, onDismissRequest = { estadoMenuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("(Sin status)") }, onClick = { estado = ""; estadoMenuExpanded = false })
-                        ESTADOS_MATRIZ.forEach { opcion ->
-                            DropdownMenuItem(text = { Text(opcion) }, onClick = { estado = opcion; estadoMenuExpanded = false })
-                        }
-                    }
-                }
+                SelectorEstados(valor = estado, opciones = ESTADOS_MATRIZ) { estado = it }
 
                 OutlinedTextField(
                     value = ubicacion, onValueChange = { ubicacion = filtrarCoordenadas(it) }, label = { Text("Domicilio Oficial") },
@@ -1282,13 +1275,19 @@ suspend fun resolverColonia(context: android.content.Context, ubicacion: String?
 /** Muestra la Colonia y Calle calculadas a partir de coordenadas (columna Ubicación) cuando la hoja
  * de origen no trae esos datos directamente, como es el caso de Filtro Fecha. */
 @Composable
-fun ColoniaLabel(ubicacion: String?, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall) {
+fun ColoniaLabel(ubicacion: String?, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodySmall, compacto: Boolean = false) {
     val context = LocalContext.current
     // Valor inicial desde la caché: al volver a pasar por la tarjeta aparece al instante, sin saltos.
     var direccion by remember(ubicacion) { mutableStateOf<Pair<String?, String?>?>(DireccionCache.peek(context, ubicacion)) }
     LaunchedEffect(ubicacion) { if (direccion == null) direccion = DireccionCache.obtener(context, ubicacion) }
-    direccion?.first?.let { Text("Colonia: $it", style = style, color = Color.Gray) }
-    direccion?.second?.let { Text("Calle: $it", style = style, color = Color.Gray) }
+    if (compacto) {
+        // Una sola línea (máx. 2 si es larga) para que la tarjeta no crezca.
+        val partes = listOfNotNull(direccion?.first, direccion?.second)
+        if (partes.isNotEmpty()) Text(partes.joinToString(" · "), style = style, color = Color.Gray, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    } else {
+        direccion?.first?.let { Text("Colonia: $it", style = style, color = Color.Gray) }
+        direccion?.second?.let { Text("Calle: $it", style = style, color = Color.Gray) }
+    }
 }
 
 /** Muestra solo la Calle calculada por geocoding inverso, para pantallas como Semana 6
@@ -1670,7 +1669,20 @@ suspend fun extraerCuDeImagen(context: android.content.Context, uri: Uri): Strin
  * (los tres nullable de forma independiente). */
 data class DatosTicketOcr(val nombre: String?, val monto: Double?, val cu: String?, val textoCompleto: String = "")
 
-private val patronUstedPago = Regex("(?i)Usted\\s+pag[oó]:?\\s*\\$?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
+private val patronUstedPago = Regex("(?i)Usted\\s+pag\\S{0,2}\\s*:?\\s*\\$?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
+// Respaldo 1: monto con etiqueta (formatos de terminal / compropago que no dicen "Usted pagó").
+private val patronMontoEtiquetado = Regex("(?i)(?:monto(?:\\s+(?:pagado|del\\s+pago))?|importe(?:\\s+pagado)?|total(?:\\s+pagado)?|pagaste|pago\\s+recibido|cantidad(?:\\s+pagada)?|abono)\\s*:?\\s*\\$?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
+// Respaldo 2: cualquier monto con $; se ignoran los que dicen saldo, adeudo, cambio, comisión o anterior.
+private val patronMontoDolar = Regex("\\$\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
+private fun montoDeTicket(texto: String): Double? {
+    fun num(s: String?) = s?.replace(",", "")?.toDoubleOrNull()?.takeIf { it > 0.0 }
+    num(patronUstedPago.find(texto)?.groupValues?.get(1))?.let { return it }
+    num(patronMontoEtiquetado.find(texto)?.groupValues?.get(1))?.let { return it }
+    return patronMontoDolar.findAll(texto).mapNotNull { m ->
+        val previo = texto.substring(maxOf(0, m.range.first - 20), m.range.first).lowercase()
+        if (Regex("saldo|adeudo|cambio|comisi|anterior|disponible").containsMatchIn(previo)) null else num(m.groupValues[1])
+    }.maxOrNull()
+}
 private val patronNoCliente = Regex("(?i)No\\.?\\s*de\\s*Cliente")
 private val patronEncabezadoTicket = Regex("(?i)(cliente|datos|resumen|expediente|ticket|recibo|fecha|hora|folio|sucursal|banco|azteca|pag[oó]|aprobad|referencia|autorizaci[oó]n|tel[eé]fono|operaci[oó]n|monto|total)")
 private fun esLineaDeNombreTicket(l: String): Boolean =
@@ -1707,7 +1719,7 @@ private suspend fun extraerDatosTicketDeImagenCrudo(context: android.content.Con
                     val partes = previas.takeWhile { esLineaDeNombreTicket(it) }.take(3).reversed()
                     (if (partes.isNotEmpty()) partes.joinToString(" ") else previas.firstOrNull())?.uppercase()
                 } else null
-                val monto = patronUstedPago.find(texto)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull()
+                val monto = montoDeTicket(texto)
                 val cu = patronCuOcr.find(texto)?.aCu()
                 if (cont.isActive) cont.resume(DatosTicketOcr(nombre, monto, cu, texto)) {}
             }

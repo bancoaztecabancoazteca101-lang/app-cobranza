@@ -110,7 +110,7 @@ object SmsStatusLocalConfig {
         if (prefs.getBoolean(marker, false)) return false
 
         registros
-            .filter { it.estado.trim().equals(status, ignoreCase = true) }
+            .filter { tieneEstado(it.estado, status) }
             .filter { it.numTT.trim().isNotBlank() }
             .forEach { sent.add(eventKey(it.id, status)) }
 
@@ -160,8 +160,8 @@ class SmsStatusWorker(
         val dia = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(ahora))
         var enviados = 0
         for (registro in registros) {
-            val status = registro.estado.trim().uppercase()
-            if (status.isBlank() || status !in statuses) continue
+            // Con 2 status, se usa el primero que tenga una regla de SMS.
+            val status = estadosDe(registro.estado).map { it.uppercase() }.firstOrNull { it in statuses } ?: continue
 
             val telefono = registro.numTT.trim()
             if (telefono.isBlank()) continue
