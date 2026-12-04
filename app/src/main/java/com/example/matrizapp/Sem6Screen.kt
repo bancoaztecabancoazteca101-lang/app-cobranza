@@ -292,7 +292,7 @@ fun Sem6ItemCard(item: Sem6Item, driveHelper: DriveHelper, onClick: () -> Unit, 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(item.nombre, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Sem: ${item.sem}  ·  Req: ${formatearReq(item.req)}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    Text("Sem: ${item.sem}  ·  Req: ${formatearReq(item.req)}" + (if (item.diaPago.isNotBlank()) "  ·  Pago: ${item.diaPago}" else ""), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     Text("CU: ${item.cu}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     if (item.colonia.isNotBlank()) {
                         Text("Colonia: ${item.colonia}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
@@ -350,6 +350,14 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
     var visitasTxt by remember(item.id) { mutableStateOf(item.visitas.toString()) }
     var img2 by remember(item.id) { mutableStateOf(item.imagenUrl2) }
     var img3 by remember(item.id) { mutableStateOf(item.imagenUrl3) }
+    var diaPago by remember(item.id) { mutableStateOf(item.diaPago) }
+    var fotoTitular by remember(item.id) { mutableStateOf(item.fotoTitular) }
+    var uriTitular by remember { mutableStateOf<android.net.Uri?>(null) }
+    val camaraTitular = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        val u = uriTitular
+        if (ok && u != null) { fotoTitular = u.toString(); viewModel.guardarFotoTitular(item.id, u.toString()) }
+        uriTitular = null
+    }
     var slotFoto by remember { mutableStateOf(2) }
     var uriFoto by remember { mutableStateOf<android.net.Uri?>(null) }
     val camaraExtra = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
@@ -387,6 +395,20 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     PortadaThumbnail(rawImageUrl = item.imagenUrl, driveHelper = driveHelper, size = 160.dp)
                 }
+                // Foto del titular (la persona): se toma con la cámara y queda en este teléfono.
+                Text("Foto del titular", style = MaterialTheme.typography.labelMedium)
+                ImagenCaptureBox(
+                    url = fotoTitular,
+                    enabled = true,
+                    driveHelper = driveHelper,
+                    onClick = {
+                        val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "TITULAR_${System.currentTimeMillis()}.jpg")
+                        val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
+                        uriTitular = uri
+                        camaraTitular.launch(uri)
+                    },
+                    onDelete = if (!fotoTitular.isNullOrBlank()) ({ fotoTitular = ""; viewModel.guardarFotoTitular(item.id, "") }) else null
+                )
                 // Dos fotos más por registro (se toman con la cámara y quedan en este teléfono).
                 listOf(2 to img2, 3 to img3).forEach { (slot, url) ->
                     Text("Imagen $slot", style = MaterialTheme.typography.labelMedium)
@@ -408,6 +430,13 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     )
                 }
                 Text("Sem: ${item.sem}  ·  Req: ${formatearReq(item.req)}")
+                OutlinedTextField(
+                    value = diaPago,
+                    onValueChange = { diaPago = it },
+                    label = { Text("Día de pago") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(
                     value = capital,
                     onValueChange = { input -> capital = input.filter { it.isDigit() || it == '.' } },
@@ -507,7 +536,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
         confirmButton = {
             Button(
                 onClick = {
-                    viewModel.guardarNotas(item.id, seContiene, susceptible, observaciones, capital, abono, planes, visitasTxt.toIntOrNull() ?: item.visitas) { ok ->
+                    viewModel.guardarNotas(item.id, seContiene, susceptible, observaciones, capital, abono, planes, visitasTxt.toIntOrNull() ?: item.visitas, diaPago.trim()) { ok ->
                         if (ok) onDismiss()
                     }
                 },

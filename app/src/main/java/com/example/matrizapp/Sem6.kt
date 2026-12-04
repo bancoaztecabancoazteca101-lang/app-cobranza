@@ -24,7 +24,9 @@ data class Sem6Item(
     val abono: String = "",
     val planes: String = "",
     val imagenUrl2: String? = null,
-    val imagenUrl3: String? = null
+    val imagenUrl3: String? = null,
+    val diaPago: String = "",
+    val fotoTitular: String? = null
 )
 
 /** Calcula el nombre de la hoja Sem6 de la semana actual, ej: "Cont-Sem-34".

@@ -57,7 +57,7 @@ object Sem6Generador {
                 nuevos.add(Sem6RegistroEntity(
                     hoja = hoja, id = id, nombre = r.nombre, sem = "6", req = r.requisito, cu = r.folioP.orEmpty(),
                     ubicacion = r.ubicacion.orEmpty().let { if (it == "N/A") "" else it }, imagenUrl = r.imagenUrl,
-                    visitas = 1, ultimaFechaVisita = dia, numTT = r.numTT
+                    visitas = 1, ultimaFechaVisita = dia, numTT = r.numTT, diaPago = r.diaPago.orEmpty()
                 ))
             } else {
                 var actualizado = ex
@@ -65,6 +65,7 @@ object Sem6Generador {
                 if (actualizado.ubicacion.isBlank() && !r.ubicacion.isNullOrBlank() && r.ubicacion != "N/A") actualizado = actualizado.copy(ubicacion = r.ubicacion!!)
                 if (actualizado.imagenUrl.isNullOrBlank() && !r.imagenUrl.isNullOrBlank()) actualizado = actualizado.copy(imagenUrl = r.imagenUrl)
                 if (actualizado.cu.isBlank() && !r.folioP.isNullOrBlank()) actualizado = actualizado.copy(cu = r.folioP!!)
+                if (actualizado.diaPago.isBlank() && !r.diaPago.isNullOrBlank()) actualizado = actualizado.copy(diaPago = r.diaPago!!)
                 val ultimaIso = Regex("""^\d{4}-\d{2}-\d{2}""").find(actualizado.ultimaFechaVisita)?.value ?: ""
                 if (dia > ultimaIso) actualizado = actualizado.copy(visitas = actualizado.visitas + 1, ultimaFechaVisita = dia)
                 if (actualizado != ex) sem6Dao.guardar(actualizado)

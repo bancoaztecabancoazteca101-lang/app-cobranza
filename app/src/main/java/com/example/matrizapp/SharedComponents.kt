@@ -1667,7 +1667,7 @@ suspend fun extraerCuDeImagen(context: android.content.Context, uri: Uri): Strin
 
 /** Resultado del OCR del ticket de cobranza (foto): nombre, monto pagado y CU detectados
  * (los tres nullable de forma independiente). */
-data class DatosTicketOcr(val nombre: String?, val monto: Double?, val cu: String?, val textoCompleto: String = "")
+data class DatosTicketOcr(val nombre: String?, val monto: Double?, val cu: String?, val textoCompleto: String = "")  // data class: se usa copy(monto = ...) al capturarlo a mano
 
 private val patronUstedPago = Regex("(?i)Usted\\s+pag\\S{0,2}\\s*:?\\s*\\$?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
 // Respaldo 1: monto con etiqueta (formatos de terminal / compropago que no dicen "Usted pagó").

@@ -180,6 +180,20 @@ class FiltroFechaViewModel(
      *    monto del ticket es igual o mayor al campo Abono del registro.
      * La búsqueda (CU, nombre tolerante, texto completo) es la misma en ambos. [onSem6Cambio] se
      * llama cuando se escribió algo en Semana 6, para que la pantalla recargue. */
+    private val _ticketPendiente = MutableStateFlow<TicketPendiente?>(null)
+    val ticketPendiente: StateFlow<TicketPendiente?> = _ticketPendiente
+    fun cancelarTicketPendiente() { _ticketPendiente.value = null }
+
+    /** El usuario escribió el monto de un ticket que el OCR no pudo leer: se procesa igual que uno leído. */
+    fun confirmarMontoTicket(monto: Double, onSem6Cambio: () -> Unit = {}) {
+        val pendiente = _ticketPendiente.value ?: return
+        _ticketPendiente.value = null
+        viewModelScope.launch {
+            _ticketPagoEnProgreso.value = true
+            procesarDatosTicket(pendiente.datos.copy(monto = monto), onSem6Cambio)
+        }
+    }
+
     fun registrarPagoDesdeTicket(context: android.content.Context, uri: android.net.Uri, onSem6Cambio: () -> Unit = {}) {
         viewModelScope.launch {
             _ticketPagoEnProgreso.value = true
@@ -190,6 +204,18 @@ class FiltroFechaViewModel(
                 _ticketPagoResultado.value = "No se pudo leer el nombre del cliente en el ticket"
                 return@launch
             }
+            // Sin monto: se pide a mano (con los montos vistos y el texto leído) en vez de perder el ticket.
+            if (datos.monto == null) {
+                _ticketPagoEnProgreso.value = false
+                _ticketPendiente.value = TicketPendiente(datos, candidatosDeMonto(datos.textoCompleto))
+                return@launch
+            }
+            procesarDatosTicket(datos, onSem6Cambio)
+        }
+    }
+
+    private suspend fun procesarDatosTicket(datos: DatosTicketOcr, onSem6Cambio: () -> Unit) {
+        run {
             val mensajes = mutableListOf<String>()
             val montoTxt = datos.monto?.let { "$" + "%.2f".format(java.util.Locale.US, it) }
 

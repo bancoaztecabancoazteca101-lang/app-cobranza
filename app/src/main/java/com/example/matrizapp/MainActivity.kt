@@ -270,6 +270,14 @@ class MainActivity : ComponentActivity() {
                 }
                 val ticketPagoEnProgreso by filtroVm.ticketPagoEnProgreso.collectAsState()
                 val ticketPagoResultado by filtroVm.ticketPagoResultado.collectAsState()
+                val ticketPendiente by filtroVm.ticketPendiente.collectAsState()
+                ticketPendiente?.let { pendiente ->
+                    TicketMontoDialog(
+                        pendiente = pendiente,
+                        onConfirmar = { monto -> filtroVm.confirmarMontoTicket(monto) { sem6Vm.cargar() } },
+                        onCancelar = { filtroVm.cancelarTicketPendiente() }
+                    )
+                }
                 LaunchedEffect(ticketPagoResultado) {
                     ticketPagoResultado?.let { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show(); filtroVm.limpiarTicketPagoResultado() }
                 }
