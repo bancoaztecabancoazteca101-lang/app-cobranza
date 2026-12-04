@@ -244,7 +244,7 @@ fun MatrizItemCard(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!item.folioP.isNullOrBlank()) Text("CU: ${item.folioP}", style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                    if (!item.diaPago.isNullOrBlank()) Text("Pago: ${item.diaPago}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1)
+                    if (!item.diaPago.isNullOrBlank()) Text("Pago: ${item.diaPago}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1)
                 }
                 ColoniaLabel(item.ubicacion, compacto = true)
                 if (!contiene.isNullOrBlank() || !capitales.isNullOrBlank()) {
