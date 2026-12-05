@@ -206,21 +206,23 @@ data class Sem6RegistroEntity(
     val imagenUrl2: String? = null,
     val imagenUrl3: String? = null,
     val diaPago: String = "",
-    val fotoTitular: String? = null
+    val fotoTitular: String? = null,
+    val tienePlan: String = "",
+    val compromiso: String = ""
 )
 
 fun Sem6RegistroEntity.toItem() = Sem6Item(
     nombre = nombre, sem = sem, req = req, id = id, cu = cu, imagenUrl = imagenUrl, colonia = colonia, visitas = visitas,
     ultimaFechaVisita = ultimaFechaVisita, numTT = numTT, ubicacion = ubicacion, seContiene = seContiene,
     susceptible = susceptible, observaciones = observaciones, capital = capital, abono = abono,
-    planes = planes, imagenUrl2 = imagenUrl2, imagenUrl3 = imagenUrl3, diaPago = diaPago, fotoTitular = fotoTitular
+    planes = planes, imagenUrl2 = imagenUrl2, imagenUrl3 = imagenUrl3, diaPago = diaPago, fotoTitular = fotoTitular, tienePlan = tienePlan, compromiso = compromiso
 )
 
 fun Sem6Item.toEntity(hoja: String) = Sem6RegistroEntity(
     hoja = hoja, id = id, nombre = nombre, sem = sem, req = req, cu = cu, ubicacion = ubicacion, imagenUrl = imagenUrl,
     colonia = colonia, visitas = visitas, ultimaFechaVisita = ultimaFechaVisita, numTT = numTT, seContiene = seContiene,
     susceptible = susceptible, observaciones = observaciones, capital = capital, abono = abono,
-    planes = planes, imagenUrl2 = imagenUrl2, imagenUrl3 = imagenUrl3, diaPago = diaPago, fotoTitular = fotoTitular
+    planes = planes, imagenUrl2 = imagenUrl2, imagenUrl3 = imagenUrl3, diaPago = diaPago, fotoTitular = fotoTitular, tienePlan = tienePlan, compromiso = compromiso
 )
 
 /** Nota de la hoja Información (cursos, capacitaciones, información de la empresa). [adjuntos] es un JSON de AdjuntoInfo. */

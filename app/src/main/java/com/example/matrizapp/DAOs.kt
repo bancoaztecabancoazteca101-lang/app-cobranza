@@ -48,8 +48,8 @@ interface Sem6Dao {
     @Query("UPDATE sem6_registro_table SET seContiene = :seContiene, susceptible = :susceptible, observaciones = :observaciones, capital = :capital, abono = :abono WHERE hoja = :hoja AND id = :id")
     suspend fun actualizarNotas(hoja: String, id: String, seContiene: String, susceptible: String, observaciones: String, capital: String, abono: String): Int
 
-    @Query("UPDATE sem6_registro_table SET seContiene = :seContiene, susceptible = :susceptible, observaciones = :observaciones, capital = :capital, abono = :abono, planes = :planes, visitas = :visitas, diaPago = :diaPago WHERE hoja = :hoja AND id = :id")
-    suspend fun actualizarEdicion(hoja: String, id: String, seContiene: String, susceptible: String, observaciones: String, capital: String, abono: String, planes: String, visitas: Int, diaPago: String): Int
+    @Query("UPDATE sem6_registro_table SET seContiene = :seContiene, susceptible = :susceptible, observaciones = :observaciones, capital = :capital, abono = :abono, planes = :planes, visitas = :visitas, diaPago = :diaPago, tienePlan = :tienePlan, compromiso = :compromiso WHERE hoja = :hoja AND id = :id")
+    suspend fun actualizarEdicion(hoja: String, id: String, seContiene: String, susceptible: String, observaciones: String, capital: String, abono: String, planes: String, visitas: Int, diaPago: String, tienePlan: String, compromiso: String): Int
 
     @Query("UPDATE sem6_registro_table SET fotoTitular = :url WHERE hoja = :hoja AND id = :id")
     suspend fun actualizarFotoTitular(hoja: String, id: String, url: String): Int

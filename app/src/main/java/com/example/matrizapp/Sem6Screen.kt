@@ -307,6 +307,12 @@ fun Sem6ItemCard(item: Sem6Item, driveHelper: DriveHelper, onClick: () -> Unit, 
                     if (item.susceptible.isNotBlank()) {
                         Text("Status: ${item.susceptible}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     }
+                    if (item.compromiso.isNotBlank() && tieneEstado(item.susceptible, "Compromiso")) {
+                        Text("Compromiso: ${item.compromiso}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                    }
+                    if (item.tienePlan.isNotBlank() || item.planes.isNotBlank()) {
+                        Text("Plan: ${item.tienePlan.ifBlank { "-" }}" + (if (item.planes.isNotBlank()) "  ·  ${formatearReq(item.planes)}" else ""), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    }
                     if (item.observaciones.isNotBlank()) {
                         Text("Obs: ${item.observaciones}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     }
@@ -351,6 +357,8 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
     var img2 by remember(item.id) { mutableStateOf(item.imagenUrl2) }
     var img3 by remember(item.id) { mutableStateOf(item.imagenUrl3) }
     var diaPago by remember(item.id) { mutableStateOf(item.diaPago) }
+    var tienePlan by remember(item.id) { mutableStateOf(item.tienePlan) }
+    var compromiso by remember(item.id) { mutableStateOf(item.compromiso) }
     var fotoTitular by remember(item.id) { mutableStateOf(item.fotoTitular) }
     var uriTitular by remember { mutableStateOf<android.net.Uri?>(null) }
     val camaraTitular = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
@@ -395,40 +403,6 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     PortadaThumbnail(rawImageUrl = item.imagenUrl, driveHelper = driveHelper, size = 160.dp)
                 }
-                // Foto del titular (la persona): se toma con la cámara y queda en este teléfono.
-                Text("Foto del titular", style = MaterialTheme.typography.labelMedium)
-                ImagenCaptureBox(
-                    url = fotoTitular,
-                    enabled = true,
-                    driveHelper = driveHelper,
-                    onClick = {
-                        val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "TITULAR_${System.currentTimeMillis()}.jpg")
-                        val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
-                        uriTitular = uri
-                        camaraTitular.launch(uri)
-                    },
-                    onDelete = if (!fotoTitular.isNullOrBlank()) ({ fotoTitular = ""; viewModel.guardarFotoTitular(item.id, "") }) else null
-                )
-                // Dos fotos más por registro (se toman con la cámara y quedan en este teléfono).
-                listOf(2 to img2, 3 to img3).forEach { (slot, url) ->
-                    Text("Imagen $slot", style = MaterialTheme.typography.labelMedium)
-                    ImagenCaptureBox(
-                        url = url,
-                        enabled = true,
-                        driveHelper = driveHelper,
-                        onClick = {
-                            slotFoto = slot
-                            val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "SEM6_${System.currentTimeMillis()}.jpg")
-                            val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
-                            uriFoto = uri
-                            camaraExtra.launch(uri)
-                        },
-                        onDelete = if (!url.isNullOrBlank()) ({
-                            if (slot == 2) img2 = "" else img3 = ""
-                            viewModel.guardarImagenExtra(item.id, slot, "")
-                        }) else null
-                    )
-                }
                 Text("Sem: ${item.sem}  ·  Req: ${formatearReq(item.req)}")
                 OutlinedTextField(
                     value = diaPago,
@@ -457,6 +431,13 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("¿Tiene plan?", style = MaterialTheme.typography.bodyMedium)
+                    listOf("Sí", "No", "").forEach { opcion ->
+                        RadioButton(selected = tienePlan == opcion, onClick = { tienePlan = opcion })
+                        Text(if (opcion.isEmpty()) "Sin definir" else opcion, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { tienePlan = opcion })
+                    }
+                }
                 Text("CU: ${item.cu}")
                 if (item.colonia.isNotBlank()) Text("Colonia: ${item.colonia}")
                 CalleLabel(ubicacion = item.ubicacion, style = MaterialTheme.typography.bodyMedium)
@@ -508,7 +489,23 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                SelectorEstados(valor = susceptible, opciones = listOf("Susceptible", "Si", "No", "Recuperado"), sinDefinir = "(Sin definir)") { susceptible = it }
+                SelectorEstados(valor = susceptible, opciones = listOf("Susceptible", "Si", "No", "Recuperado", "Compromiso"), sinDefinir = "(Sin definir)") { susceptible = it }
+                if (tieneEstado(susceptible, "Compromiso")) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(
+                            onClick = {
+                                val ahora = java.util.Calendar.getInstance()
+                                android.app.DatePickerDialog(contextCompartir, { _, y, m, d ->
+                                    android.app.TimePickerDialog(contextCompartir, { _, h, min ->
+                                        compromiso = "%02d/%02d/%04d %02d:%02d".format(d, m + 1, y, h, min)
+                                    }, ahora.get(java.util.Calendar.HOUR_OF_DAY), ahora.get(java.util.Calendar.MINUTE), true).show()
+                                }, ahora.get(java.util.Calendar.YEAR), ahora.get(java.util.Calendar.MONTH), ahora.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (compromiso.isBlank()) "Fecha y hora del compromiso" else "Compromiso: $compromiso") }
+                        if (compromiso.isNotBlank()) TextButton(onClick = { compromiso = "" }) { Text("Quitar") }
+                    }
+                }
 
                 OutlinedTextField(
                     value = observaciones,
@@ -528,6 +525,41 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     Text("Compartir por WhatsApp")
                 }
 
+                // Fotos al final de la tarjeta.
+                // Foto del titular (la persona): se toma con la cámara y queda en este teléfono.
+                Text("Foto del titular", style = MaterialTheme.typography.labelMedium)
+                ImagenCaptureBox(
+                    url = fotoTitular,
+                    enabled = true,
+                    driveHelper = driveHelper,
+                    onClick = {
+                        val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "TITULAR_${System.currentTimeMillis()}.jpg")
+                        val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
+                        uriTitular = uri
+                        camaraTitular.launch(uri)
+                    },
+                    onDelete = if (!fotoTitular.isNullOrBlank()) ({ fotoTitular = ""; viewModel.guardarFotoTitular(item.id, "") }) else null
+                )
+                // Dos fotos más por registro (se toman con la cámara y quedan en este teléfono).
+                listOf(2 to img2, 3 to img3).forEach { (slot, url) ->
+                    Text("Imagen $slot", style = MaterialTheme.typography.labelMedium)
+                    ImagenCaptureBox(
+                        url = url,
+                        enabled = true,
+                        driveHelper = driveHelper,
+                        onClick = {
+                            slotFoto = slot
+                            val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "SEM6_${System.currentTimeMillis()}.jpg")
+                            val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
+                            uriFoto = uri
+                            camaraExtra.launch(uri)
+                        },
+                        onDelete = if (!url.isNullOrBlank()) ({
+                            if (slot == 2) img2 = "" else img3 = ""
+                            viewModel.guardarImagenExtra(item.id, slot, "")
+                        }) else null
+                    )
+                }
                 errorNotas?.let { msg ->
                     Text(msg, color = ClayRedText, style = MaterialTheme.typography.bodySmall)
                 }
@@ -536,7 +568,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
         confirmButton = {
             Button(
                 onClick = {
-                    viewModel.guardarNotas(item.id, seContiene, susceptible, observaciones, capital, abono, planes, visitasTxt.toIntOrNull() ?: item.visitas, diaPago.trim()) { ok ->
+                    viewModel.guardarNotas(item.id, seContiene, susceptible, observaciones, capital, abono, planes, visitasTxt.toIntOrNull() ?: item.visitas, diaPago.trim(), tienePlan, if (tieneEstado(susceptible, "Compromiso")) compromiso else "") { ok ->
                         if (ok) onDismiss()
                     }
                 },
