@@ -95,51 +95,24 @@ class FiltroFechaViewModel(
     val totalCobradoRango: StateFlow<Double> = combine(_desde, _hasta) { d, h -> d to h }
         .flatMapLatest { (d, h) ->
             matrizSource.map { list ->
-                list.filter { val f = it.fecha; (d == null || h == null || (f != null && f in d..h)) && esPagado(it.estado) }
+                list.filter { val f = it.fecha; (d == null || h == null || (f != null && f in d..h)) && cuentaComoPagadoCobrado(it) }
                     .sumOf { montoPagadoDe(it) }
             }
         }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    /** Monto de un registro Pagado: lo cobrado según el ticket; si se marcó Pagado a mano (sin ticket), su Req. */
+    /** STATUS PAGADO solo suma registros con las DOS condiciones: status Pagado y además APP o Sucursal. */
+    private fun cuentaComoPagadoCobrado(r: MatrizEntity): Boolean =
+        esPagado(r.estado) && (tieneEstado(r.estado, "APP") || tieneEstado(r.estado, "Sucursal"))
+
+    /** Monto de un registro Pagado: lo cobrado según el ticket; si no hay, su Req. */
     private fun montoPagadoDe(r: MatrizEntity): Double {
         val cobrado = r.montoCobrado ?: 0.0
         return if (cobrado > 0.0) cobrado else r.requisito.replace(Regex("[^0-9.]"), "").toDoubleOrNull() ?: 0.0
     }
 
-    /** Pagados marcados a mano (sin ticket leído): su Req. Se suma a los tickets para el TOTAL sin contar dos veces
-     * a un cliente que ya entró por su ticket. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val totalPagadoSinTicketRango: StateFlow<Double> = combine(_desde, _hasta) { d, h -> d to h }
-        .flatMapLatest { (d, h) ->
-            matrizSource.map { list ->
-                list.filter { val f = it.fecha; (d == null || h == null || (f != null && f in d..h)) && esPagado(it.estado) && (it.montoCobrado ?: 0.0) <= 0.0 }
-                    .sumOf { montoPagadoDe(it) }
-            }
-        }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
-
-    /** Tickets leídos por OCR en el rango visible (para verlos y borrar uno mal leído). */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val ticketsRango: StateFlow<List<TicketPagoEntity>> = combine(_desde, _hasta) { d, h -> d to h }
-        .flatMapLatest { (d, h) ->
-            if (d != null && h != null) ticketPagoDao.listarEnRango(d, h) else flowOf(emptyList())
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    fun borrarTicket(id: String) { viewModelScope.launch { ticketPagoDao.borrar(id) } }
-
-    /** Suma exclusivamente los montos de tickets leídos por OCR, independiente del status. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val totalTicketsRango: StateFlow<Double> = combine(_desde, _hasta) { d, h -> d to h }
-        .flatMapLatest { (d, h) ->
-            if (d != null && h != null) ticketPagoDao.totalEnRango(d, h)
-            else flowOf(0.0)
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
-
-    /** TOTAL de la barra: tickets leídos + clientes con status Pagado que no tienen ticket (cada cobro cuenta una sola vez). */
-    val totalGeneralRango: StateFlow<Double> = combine(totalTicketsRango, totalPagadoSinTicketRango) { a, b -> a + b }
+    /** TOTAL de la barra: TICKETS (fotos de tickets subidas) + STATUS PAGADO (Pagado con APP o Sucursal). */
+    val totalGeneralRango: StateFlow<Double> = combine(totalTicketsRango, totalCobradoRango) { a, b -> a + b }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
     fun setRangoFecha(desde: Long?, hasta: Long?) {
@@ -185,12 +158,12 @@ class FiltroFechaViewModel(
     fun cancelarTicketPendiente() { _ticketPendiente.value = null }
 
     /** El usuario escribió el monto de un ticket que el OCR no pudo leer: se procesa igual que uno leído. */
-    fun confirmarMontoTicket(monto: Double, onSem6Cambio: () -> Unit = {}) {
+    fun confirmarMontoTicket(monto: Double, nombre: String, onSem6Cambio: () -> Unit = {}) {
         val pendiente = _ticketPendiente.value ?: return
         _ticketPendiente.value = null
         viewModelScope.launch {
             _ticketPagoEnProgreso.value = true
-            procesarDatosTicket(pendiente.datos.copy(monto = monto), onSem6Cambio)
+            procesarDatosTicket(pendiente.datos.copy(monto = monto, nombre = nombre.trim().ifBlank { pendiente.datos.nombre }), onSem6Cambio)
         }
     }
 
@@ -204,13 +177,9 @@ class FiltroFechaViewModel(
                 _ticketPagoResultado.value = "No se pudo leer el nombre del cliente en el ticket"
                 return@launch
             }
-            // Sin monto: se pide a mano (con los montos vistos y el texto leído) en vez de perder el ticket.
-            if (datos.monto == null) {
-                _ticketPagoEnProgreso.value = false
-                _ticketPendiente.value = TicketPendiente(datos, candidatosDeMonto(datos.textoCompleto))
-                return@launch
-            }
-            procesarDatosTicket(datos, onSem6Cambio)
+            // Siempre se confirma antes de sumar: el OCR puede leer mal el monto o el nombre, y aquí se corrigen.
+            _ticketPagoEnProgreso.value = false
+            _ticketPendiente.value = TicketPendiente(datos, candidatosDeMonto(datos.textoCompleto))
         }
     }
 
@@ -227,34 +196,21 @@ class FiltroFechaViewModel(
                 val yaEsta = (cuDigitos.isNotEmpty() || nombreTk.isNotEmpty()) &&
                     ticketPagoDao.contarSimilares(monto, cuDigitos, nombreTk, inicioDeHoy()) > 0
                 if (yaEsta) mensajes += "Ese ticket ya estaba contado hoy (no se suma otra vez)"
-                else ticketPagoDao.insertar(
-                    TicketPagoEntity(
-                        id = "T:" + System.currentTimeMillis() + ":" + kotlin.math.abs(datos.textoCompleto.hashCode()),
-                        fecha = System.currentTimeMillis(),
-                        nombre = nombreTk.ifEmpty { null },
-                        cu = cuDigitos.ifEmpty { null },
-                        monto = monto
+                else {
+                    ticketPagoDao.insertar(
+                        TicketPagoEntity(
+                            id = "T:" + System.currentTimeMillis() + ":" + kotlin.math.abs(datos.textoCompleto.hashCode()),
+                            fecha = System.currentTimeMillis(),
+                            nombre = nombreTk.ifEmpty { null },
+                            cu = cuDigitos.ifEmpty { null },
+                            monto = monto
+                        )
                     )
-                )
+                    mensajes += "Ticket sumado: $montoTxt" + (if (nombreTk.isNotEmpty()) " ($nombreTk)" else "")
+                }
             }
 
-            // ── 1) Filtro Fecha (hoy) ──
-            val candidatosHoy = matrizDao.getMatrizEnRango(inicioDeHoy(), finDeHoy())
-                .filter { !tieneEstado(it.estado, "PASE") }
-            val busquedaFf = buscarClienteDeTicket(datos, candidatosHoy, { it.nombre }, { it.folioP })
-            val matchFf = busquedaFf.match
-            if (matchFf != null) {
-                val hora = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-                // Conserva el otro status del registro (máximo 2): queda "Pagado" más el que ya tenía.
-                val estadoNuevo = unirEstados((estadosDe(matchFf.estado).filterNot { it.equals("Pagado", ignoreCase = true) } + "Pagado").takeLast(MAX_ESTADOS))
-                matrizDao.marcarPagadoConMonto(matchFf.id, datos.monto ?: 0.0, hora, estadoNuevo)
-                visitaMapaDao.registrarVisitaHoy("M:${matchFf.id}", matchFf.nombre, matchFf.ubicacion, matchFf.id)
-                mensajes += if (datos.monto != null) "Marcado como Pagado: ${matchFf.nombre} ($montoTxt)"
-                else "Marcado como Pagado: ${matchFf.nombre} (no se detectó el monto, revísalo manualmente)"
-            } else if (busquedaFf.ambiguos.isNotEmpty()) {
-                mensajes += if (busquedaFf.porTexto) "Varios clientes de hoy aparecen en el ticket: ${busquedaFf.ambiguos.joinToString()}. Márcalo manualmente"
-                else "Varios clientes de hoy coinciden con \"${datos.nombre}\": ${busquedaFf.ambiguos.joinToString()}. Márcalo manualmente"
-            }
+            // El ticket solo suma en TICKETS: ya no cambia el status de ningún registro de Filtro Fecha.
 
             // ── 2) Semana 6 (hoja de la semana actual; si no hay red, la última copia guardada) ──
             val hojaSem6 = currentSem6SheetName()
@@ -269,7 +225,9 @@ class FiltroFechaViewModel(
                     abono == null || abono <= 0.0 -> mensajes += "Semana 6: ${matchS6.nombre} no tiene Abono capturado, no se marcó Recuperado"
                     monto + 0.005 < abono -> mensajes += "Semana 6: ${matchS6.nombre} pagó $montoTxt, menos del Abono ($${"%.2f".format(java.util.Locale.US, abono)}); no se marcó Recuperado"
                     else -> {
-                        val ok = sem6Dao.actualizarSusceptible(hojaSem6, matchS6.id, "Recuperado") > 0
+                        // Recuperado reemplaza a Susceptible y conserva el otro status (ej. Compromiso).
+                        val nuevoStatus = unirEstados((estadosDe(matchS6.susceptible).filterNot { it.equals("Susceptible", true) || it.equals("Recuperado", true) } + "Recuperado").takeLast(MAX_ESTADOS))
+                        val ok = sem6Dao.actualizarSusceptible(hojaSem6, matchS6.id, nuevoStatus) > 0
                         if (ok) {
                             onSem6Cambio()
                             mensajes += "Semana 6: ${matchS6.nombre} marcado Recuperado ($montoTxt ≥ Abono)"
@@ -282,7 +240,7 @@ class FiltroFechaViewModel(
 
             _ticketPagoEnProgreso.value = false
             _ticketPagoResultado.value = if (mensajes.isEmpty())
-                "No se encontró a \"${datos.nombre.orEmpty()}\" en Filtro Fecha (hoy) ni en Semana 6"
+                "Ticket sin monto: no se sumó"
             else mensajes.joinToString("\n")
         }
     }

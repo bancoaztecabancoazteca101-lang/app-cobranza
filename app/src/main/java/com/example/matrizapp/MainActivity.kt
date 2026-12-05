@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
                 ticketPendiente?.let { pendiente ->
                     TicketMontoDialog(
                         pendiente = pendiente,
-                        onConfirmar = { monto -> filtroVm.confirmarMontoTicket(monto) { sem6Vm.cargar() } },
+                        onConfirmar = { monto, nombre -> filtroVm.confirmarMontoTicket(monto, nombre) { sem6Vm.cargar() } },
                         onCancelar = { filtroVm.cancelarTicketPendiente() }
                     )
                 }
@@ -439,7 +439,7 @@ class MainActivity : ComponentActivity() {
 }
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
     object Matriz : Screen("matriz", "Matriz", Icons.Default.TableChart)
-    object PaseCartera : Screen("pase", "Pase", Icons.Default.AccountBalanceWallet)
+    object PaseCartera : Screen("pase", "Planes", Icons.Default.AccountBalanceWallet)
     object Solicitud : Screen("solicitud", "Solicitud", Icons.Default.Assignment)
     object FiltroFecha : Screen("filtro", "Filtro Fecha", Icons.Default.DateRange)
     object FiltroSemanal : Screen("filtro_semanal", "Filtro Semanal", Icons.Default.CalendarViewWeek)

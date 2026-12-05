@@ -177,6 +177,7 @@ class MatrizViewModel(
             if (fecha != null && inicioDelDia(fecha) == inicioDelDia()) {
                 visitaMapaDao.registrarVisitaHoy("M:$id", nombre.trim().uppercase(), ubicacion, id)
             }
+            try { repository.copiarPlanesDesdeMatriz() } catch (e: Exception) { /* se reintenta en el próximo refresh */ }
             triggerSync()
         }
     }
@@ -221,6 +222,7 @@ class MatrizViewModel(
             if (fecha != null && inicioDelDia(fecha) == inicioDelDia()) {
                 visitaMapaDao.registrarVisitaHoy("M:$idFinal", nombre.trim().uppercase(), ubicacion, idFinal)
             }
+            try { repository.copiarPlanesDesdeMatriz() } catch (e: Exception) { /* se reintenta en el próximo refresh */ }
             triggerSync()
             onResult(true, null)
         }
@@ -262,6 +264,7 @@ class MatrizViewModel(
             if (inicioDelDia(fecha) == inicioDelDia()) {
                 visitaMapaDao.registrarVisitaHoy("M:$idFinal", nuevo.nombre, nuevo.ubicacion, idFinal)
             }
+            try { repository.copiarPlanesDesdeMatriz() } catch (e: Exception) { /* se reintenta en el próximo refresh */ }
             triggerSync()
             onCreado(nuevo)
         }

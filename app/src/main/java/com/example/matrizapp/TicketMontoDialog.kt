@@ -41,19 +41,20 @@ fun candidatosDeMonto(texto: String): List<Double> =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TicketMontoDialog(pendiente: TicketPendiente, onConfirmar: (Double) -> Unit, onCancelar: () -> Unit) {
+fun TicketMontoDialog(pendiente: TicketPendiente, onConfirmar: (Double, String) -> Unit, onCancelar: () -> Unit) {
     val context = LocalContext.current
-    var texto by remember { mutableStateOf("") }
+    var texto by remember { mutableStateOf(pendiente.datos.monto?.let { "%.2f".format(java.util.Locale.US, it) }.orEmpty()) }
+    var nombre by remember { mutableStateOf(pendiente.datos.nombre.orEmpty()) }
     var verTexto by remember { mutableStateOf(false) }
     val monto = texto.toDoubleOrNull()?.takeIf { it > 0.0 }
-    val cliente = pendiente.datos.nombre?.takeIf { it.isNotBlank() } ?: pendiente.datos.cu?.takeIf { it.isNotBlank() } ?: "(no se leyó el nombre)"
+    val leyoMonto = pendiente.datos.monto != null
     AlertDialog(
         onDismissRequest = onCancelar,
-        title = { Text("No pude leer el monto del ticket") },
+        title = { Text(if (leyoMonto) "Confirma el ticket" else "No pude leer el monto del ticket") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Cliente: $cliente", style = MaterialTheme.typography.bodyMedium)
-                Text("Escribe cuánto pagó y se contará en TICKETS y en el TOTAL.", style = MaterialTheme.typography.bodySmall)
+                Text(if (leyoMonto) "Revisa que el monto y el nombre estén bien; si no, corrígelos. Se sumará en TICKETS y en el TOTAL." else "Escribe cuánto pagó y se sumará en TICKETS y en el TOTAL.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Cliente (como salió en el ticket)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     value = texto,
                     onValueChange = { input -> texto = input.filter { it.isDigit() || it == '.' } },
@@ -88,7 +89,7 @@ fun TicketMontoDialog(pendiente: TicketPendiente, onConfirmar: (Double) -> Unit,
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { monto?.let(onConfirmar) }, enabled = monto != null) { Text("Guardar") } },
+        confirmButton = { TextButton(onClick = { monto?.let { onConfirmar(it, nombre) } }, enabled = monto != null) { Text("Sumar ticket") } },
         dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } }
     )
 }

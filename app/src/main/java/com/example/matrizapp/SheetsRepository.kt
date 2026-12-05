@@ -374,7 +374,7 @@ class SheetsRepository(
     suspend fun refreshAll() = withContext(Dispatchers.IO) {
         val errors = mutableListOf<String>()
         try { refreshMatriz() } catch (e: Exception) { errors.add("Matriz: ${e.message}") }
-        try { copiarPaseDesdeMatriz() } catch (e: Exception) { errors.add("Pase: ${e.message}") }
+        try { copiarPlanesDesdeMatriz() } catch (e: Exception) { errors.add("Planes: ${e.message}") }
         try { refreshSolicitud() } catch (e: Exception) { errors.add("Solicitud: ${e.message}") }
         try { refreshFiltroFecha() } catch (e: Exception) { errors.add("Filtro Fecha: ${e.message}") }
         try { refreshFiltrar() } catch (e: Exception) { errors.add("Filtrar: ${e.message}") }
@@ -450,10 +450,11 @@ class SheetsRepository(
         if (nuevos.isNotEmpty()) matrizDao.insertAll(nuevos)
     }
 
-    private suspend fun copiarPaseDesdeMatriz() {
+    /** Hoja Planes (la antigua Pase): todo registro de la semana con status "Plan" se copia aquí (una sola vez). */
+    suspend fun copiarPlanesDesdeMatriz() {
         val registros = matrizDao.getAllMatriz().first()
         val yaCopiados = paseDao.getOrigenesYaCopiados().toSet()
-        val nuevos = registros.filter { tieneEstado(it.estado, "PASE") && estaEnSemanaActual(it.fecha) }
+        val nuevos = registros.filter { tieneEstado(it.estado, "Plan") && estaEnSemanaActual(it.fecha) }
             .filter { it.id !in yaCopiados }
             .map { m ->
                 PaseEntity(

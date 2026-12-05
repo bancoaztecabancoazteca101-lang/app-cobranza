@@ -80,7 +80,7 @@ fun PaseCarteraScreen(viewModel: PaseCarteraViewModel, searchQuery: String = "")
     val filtered = rememberItemsFiltrados(allItems, searchQuery) { listOf(it.nombre, it.numTT, it.ref1, it.ref2, it.observaciones, it.estado, it.folioP, it.contiene, it.capitales) }
 
     Box(Modifier.fillMaxSize()) {
-        if (filtered.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Sin registros en Pase") }
+        if (filtered.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Sin registros en Planes") }
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { item ->
                 MatrizItemCard(
@@ -97,17 +97,17 @@ fun PaseCarteraScreen(viewModel: PaseCarteraViewModel, searchQuery: String = "")
         }
         Row(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SmallFloatingActionButton(onClick = { if (!importando) picker.launch("image/*") }) {
-                Icon(Icons.Default.CameraAlt, contentDescription = "Importar Pase por foto")
+                Icon(Icons.Default.CameraAlt, contentDescription = "Importar Planes por foto")
             }
             SmallFloatingActionButton(onClick = { if (!importando) pickerActualizarContieneCapitales.launch("image/*") }) {
                 Icon(Icons.Default.AttachMoney, contentDescription = "Actualizar Contiene/Capitales por foto")
             }
-            FloatingActionButton(onClick = { showCreateDialog = true }) { Icon(Icons.Default.Add, contentDescription = "Nuevo registro en Pase") }
+            FloatingActionButton(onClick = { showCreateDialog = true }) { Icon(Icons.Default.Add, contentDescription = "Nuevo registro en Planes") }
         }
         SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 
-    if (importando) AlertDialog(onDismissRequest = {}, title = { Text("Importando Pase") }, text = { Text("Leyendo fotos con OCR local…") }, confirmButton = {})
+    if (importando) AlertDialog(onDismissRequest = {}, title = { Text("Importando Planes") }, text = { Text("Leyendo fotos con OCR local…") }, confirmButton = {})
 
     importResumen?.let { resumen ->
         AlertDialog(
@@ -118,15 +118,15 @@ fun PaseCarteraScreen(viewModel: PaseCarteraViewModel, searchQuery: String = "")
                     Text(
                         "Filtro 1 — FLORES: ${resumen.detectadosFlores} fila(s) detectada(s)\n\n" +
                             "Filtro 2 — Encontrados en Matriz: ${resumen.coincidenciasMatriz}\n" +
-                            "Ya existentes en Pase: ${resumen.yaEnPase}\n" +
-                            "Se agregarán a Pase: ${resumen.aAgregarPase}\n" +
+                            "Ya existentes en Planes: ${resumen.yaEnPase}\n" +
+                            "Se agregarán a Planes: ${resumen.aAgregarPase}\n" +
                             "Sin coincidencia en Matriz: ${resumen.noEncontradosMatriz}"
                     )
                     Text("Diagnóstico OCR", style = MaterialTheme.typography.titleMedium)
                     resumen.diagnostico.forEach { linea ->
                         Text(linea, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("Se copiarán a Pase únicamente registros que ya existan en Matriz. No se crearán clientes nuevos por OCR.")
+                    Text("Se copiarán a Planes únicamente registros que ya existan en Matriz. No se crearán clientes nuevos por OCR.")
                     Text(
                         "Contiene/Capitales completados: ${resumen.filas.count { it.contiene != null || it.capitales != null }} de ${resumen.filas.size}.",
                         style = MaterialTheme.typography.bodySmall
@@ -169,8 +169,8 @@ fun PaseCarteraScreen(viewModel: PaseCarteraViewModel, searchQuery: String = "")
         }, mostrarCamposExtra = false)
     }
     itemToDelete?.let { item ->
-        AlertDialog(onDismissRequest = { if (!deleteInProgress) itemToDelete = null }, title = { Text("Eliminar de Pase") },
-            text = { Text("¿Seguro que quieres eliminar a \"${item.nombre}\" de Pase? Esto NO afecta Matriz.") },
+        AlertDialog(onDismissRequest = { if (!deleteInProgress) itemToDelete = null }, title = { Text("Eliminar de Planes") },
+            text = { Text("¿Seguro que quieres eliminar a \"${item.nombre}\" de Planes? Esto NO afecta Matriz.") },
             confirmButton = { Button(onClick = { viewModel.eliminarRegistro(item.id) { ok, error -> itemToDelete = null; scope.launch { snackbarHostState.showSnackbar(if (ok) "Registro eliminado de Pase" else error ?: "Error") } } }, enabled = !deleteInProgress) { Text(if (deleteInProgress) "Eliminando…" else "Eliminar") } },
             dismissButton = { TextButton(onClick = { itemToDelete = null }) { Text("Cancelar") } })
     }
