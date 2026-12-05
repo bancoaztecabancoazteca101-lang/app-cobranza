@@ -147,7 +147,7 @@ fun PaseFullFormDialog(
                 }
 
                 Spacer(Modifier.height(4.dp))
-                Text("Datos de Pase")
+                Text("Datos de Planes")
                 OutlinedTextField(
                     value = contiene,
                     onValueChange = { contiene = it },
@@ -166,7 +166,7 @@ fun PaseFullFormDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
-                Text("Estos dos campos se guardan en Pase y no modifican Matriz.")
+                Text("Estos dos campos se guardan en Planes y no modifican Matriz.")
             }
         },
         confirmButton = {
