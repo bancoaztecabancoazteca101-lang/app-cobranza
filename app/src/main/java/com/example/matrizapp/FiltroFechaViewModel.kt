@@ -111,6 +111,26 @@ class FiltroFechaViewModel(
         return if (cobrado > 0.0) cobrado else r.requisito.replace(Regex("[^0-9.]"), "").toDoubleOrNull() ?: 0.0
     }
 
+    /** Tickets leídos por OCR en el rango visible (para verlos y borrar uno mal leído). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val ticketsRango: StateFlow<List<TicketPagoEntity>> = combine(_desde, _hasta) { d, h -> d to h }
+        .flatMapLatest { (d, h) ->
+            if (d != null && h != null) ticketPagoDao.listarEnRango(d, h) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun borrarTicket(id: String) { viewModelScope.launch { ticketPagoDao.borrar(id) } }
+
+    /** Suma exclusivamente los montos de tickets leídos por OCR, independiente del status. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val totalTicketsRango: StateFlow<Double> = combine(_desde, _hasta) { d, h -> d to h }
+        .flatMapLatest { (d, h) ->
+            if (d != null && h != null) ticketPagoDao.totalEnRango(d, h)
+            else flowOf(0.0)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+
     /** TOTAL de la barra: TICKETS (fotos de tickets subidas) + STATUS PAGADO (Pagado con APP o Sucursal). */
     val totalGeneralRango: StateFlow<Double> = combine(totalTicketsRango, totalCobradoRango) { a, b -> a + b }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
