@@ -288,7 +288,7 @@ fun Sem6ItemCard(item: Sem6Item, driveHelper: DriveHelper, onClick: () -> Unit, 
                 modifier = Modifier.weight(1f).padding(end = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PortadaThumbnail(rawImageUrl = item.imagenUrl, driveHelper = driveHelper)
+                PortadaThumbnail(rawImageUrl = item.fotoTitular?.takeIf { it.isNotBlank() } ?: item.imagenUrl, driveHelper = driveHelper)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(item.nombre, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(4.dp))
@@ -401,7 +401,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    PortadaThumbnail(rawImageUrl = item.imagenUrl, driveHelper = driveHelper, size = 160.dp)
+                    PortadaThumbnail(rawImageUrl = fotoTitular?.takeIf { it.isNotBlank() } ?: item.imagenUrl, driveHelper = driveHelper, size = 160.dp)
                 }
                 Text("Sem: ${item.sem}  ·  Req: ${formatearReq(item.req)}")
                 OutlinedTextField(
@@ -431,11 +431,13 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text("¿Tiene plan?", style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("¿Tiene plan?", style = MaterialTheme.typography.bodyMedium)
                     listOf("Sí", "No", "").forEach { opcion ->
-                        RadioButton(selected = tienePlan == opcion, onClick = { tienePlan = opcion })
-                        Text(if (opcion.isEmpty()) "Sin definir" else opcion, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { tienePlan = opcion })
+                        Row(Modifier.weight(1f).clickable { tienePlan = opcion }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = tienePlan == opcion, onClick = { tienePlan = opcion })
+                            Text(if (opcion.isEmpty()) "Sin definir" else opcion, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
                     }
                 }
                 Text("CU: ${item.cu}")
