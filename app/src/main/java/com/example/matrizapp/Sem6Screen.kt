@@ -384,6 +384,49 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
     val errorRegistro by viewModel.errorRegistro.collectAsState()
     val scopeCompartir = rememberCoroutineScope()
     val contextCompartir = androidx.compose.ui.platform.LocalContext.current
+    // Fotos: 1 = titular, 2 = imagen 2, 3 = imagen 3. Cada una se toma con la cámara o se elige de la galería.
+    var slotElegir by remember { mutableStateOf<Int?>(null) }
+    var slotGaleria by remember { mutableStateOf(2) }
+    fun aplicarFoto(slot: Int, url: String) {
+        when (slot) {
+            1 -> { fotoTitular = url; viewModel.guardarFotoTitular(item.id, url) }
+            2 -> { img2 = url; viewModel.guardarImagenExtra(item.id, 2, url) }
+            else -> { img3 = url; viewModel.guardarImagenExtra(item.id, 3, url) }
+        }
+    }
+    fun abrirCamara(slot: Int) {
+        val prefijo = if (slot == 1) "TITULAR" else "SEM6"
+        val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "${prefijo}_${System.currentTimeMillis()}.jpg")
+        val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
+        if (slot == 1) { uriTitular = uri; camaraTitular.launch(uri) }
+        else { slotFoto = slot; uriFoto = uri; camaraExtra.launch(uri) }
+    }
+    val galeria = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { origen ->
+        if (origen != null) {
+            val slot = slotGaleria
+            scopeCompartir.launch {
+                // Se copia a la carpeta de la app (el permiso de la galería es temporal).
+                val copia = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "GAL_${System.currentTimeMillis()}.jpg")
+                        contextCompartir.contentResolver.openInputStream(origen)?.use { entrada -> archivo.outputStream().use { salida -> entrada.copyTo(salida) } }
+                        if (archivo.exists() && archivo.length() > 0L) androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo) else null
+                    } catch (e: Exception) { null }
+                }
+                if (copia != null) aplicarFoto(slot, copia.toString())
+                else android.widget.Toast.makeText(contextCompartir, "No se pudo copiar la imagen.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    slotElegir?.let { slot ->
+        AlertDialog(
+            onDismissRequest = { slotElegir = null },
+            title = { Text("Agregar imagen") },
+            text = { Text("¿De dónde la quieres tomar?") },
+            confirmButton = { TextButton(onClick = { slotElegir = null; abrirCamara(slot) }) { Text("Cámara") } },
+            dismissButton = { TextButton(onClick = { slotElegir = null; slotGaleria = slot; galeria.launch("image/*") }) { Text("Galería") } }
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -528,34 +571,23 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                 }
 
                 // Fotos al final de la tarjeta.
-                // Foto del titular (la persona): se toma con la cámara y queda en este teléfono.
+                // Foto del titular (la persona): cámara o galería; queda en este teléfono.
                 Text("Foto del titular", style = MaterialTheme.typography.labelMedium)
                 ImagenCaptureBox(
                     url = fotoTitular,
                     enabled = true,
                     driveHelper = driveHelper,
-                    onClick = {
-                        val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "TITULAR_${System.currentTimeMillis()}.jpg")
-                        val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
-                        uriTitular = uri
-                        camaraTitular.launch(uri)
-                    },
+                    onClick = { slotElegir = 1 },
                     onDelete = if (!fotoTitular.isNullOrBlank()) ({ fotoTitular = ""; viewModel.guardarFotoTitular(item.id, "") }) else null
                 )
-                // Dos fotos más por registro (se toman con la cámara y quedan en este teléfono).
+                // Dos fotos más por registro (cámara o galería; quedan en este teléfono).
                 listOf(2 to img2, 3 to img3).forEach { (slot, url) ->
                     Text("Imagen $slot", style = MaterialTheme.typography.labelMedium)
                     ImagenCaptureBox(
                         url = url,
                         enabled = true,
                         driveHelper = driveHelper,
-                        onClick = {
-                            slotFoto = slot
-                            val archivo = java.io.File(contextCompartir.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "SEM6_${System.currentTimeMillis()}.jpg")
-                            val uri = androidx.core.content.FileProvider.getUriForFile(contextCompartir, "com.example.matrizapp.fileprovider", archivo)
-                            uriFoto = uri
-                            camaraExtra.launch(uri)
-                        },
+                        onClick = { slotElegir = slot },
                         onDelete = if (!url.isNullOrBlank()) ({
                             if (slot == 2) img2 = "" else img3 = ""
                             viewModel.guardarImagenExtra(item.id, slot, "")
