@@ -163,11 +163,8 @@ fun MatrizDetailDialog(
                     Spacer(Modifier.width(8.dp))
                     StatusLinea(item.estado, conEtiqueta = false)
                 }
-                ContactFieldRow("Num TT", item.numTT)
-                ContactFieldRow("Ref 1", item.ref1)
-                ContactFieldRow("Ref 2", item.ref2)
-                ContactFieldRow("Ref 3", item.ref3)
-                ContactFieldRow("Ref 4", item.ref4)
+                DiaPagoBanda(item.diaPago)
+                DetalleContactos(item)
                 item.fecha?.let { Text("Fecha: ${SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(it))}") }
                 if (!item.hora.isNullOrBlank()) Text("Hora: ${item.hora}")
                 if (!item.folioP.isNullOrBlank()) Text("CU: ${item.folioP}")

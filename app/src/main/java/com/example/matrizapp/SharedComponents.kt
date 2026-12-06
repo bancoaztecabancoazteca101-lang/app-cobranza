@@ -214,7 +214,7 @@ fun ContactActionsRow(numTT: String?, ref1: String? = null, ref2: String? = null
  * detalle de Matriz y Filtro Fecha, una fila por cada campo de contacto (NumTT, Ref1, Ref2).
  */
 @Composable
-fun ContactFieldRow(label: String, numero: String?, whatsApp: Boolean = true, whatsAppNegocio: Boolean = label.contains("TT", ignoreCase = true)) {
+fun ContactFieldRow(label: String, numero: String?, whatsApp: Boolean = true, whatsAppNegocio: Boolean = label.contains("TT", ignoreCase = true), soloLlamar: Boolean = false) {
     if (numero.isNullOrBlank()) return
     val context = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -225,7 +225,7 @@ fun ContactFieldRow(label: String, numero: String?, whatsApp: Boolean = true, wh
     ) {
         // Tocar el número lo copia directo al portapapeles (Android 13+ ya avisa solo; antes se avisa con un Toast).
         Text(
-            "$label: $numero", style = MaterialTheme.typography.bodyMedium,
+            if (label.isBlank()) numero else "$label: $numero", style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f).clickable {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(numero.trim()))
                 if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(context, "$label copiado", Toast.LENGTH_SHORT).show()
@@ -235,10 +235,10 @@ fun ContactFieldRow(label: String, numero: String?, whatsApp: Boolean = true, wh
             IconButton(modifier = Modifier.size(34.dp), onClick = {
                 context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$numero")))
             }) { Icon(Icons.Default.Phone, contentDescription = "Llamar $label", tint = Color(0xFF1976D2)) }
-            IconButton(modifier = Modifier.size(34.dp), onClick = {
+            if (!soloLlamar) IconButton(modifier = Modifier.size(34.dp), onClick = {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("sms:$numero")))
             }) { Icon(Icons.Default.Sms, contentDescription = "SMS $label", tint = Color(0xFF00897B)) }
-            if (whatsApp) BotonWhatsApp(numero, negocio = whatsAppNegocio)
+            if (whatsApp && !soloLlamar) BotonWhatsApp(numero, negocio = whatsAppNegocio)
         }
     }
 }
@@ -502,6 +502,299 @@ fun MatrizFullFormDialog(
     var descuentoAhorro by remember { mutableStateOf(item?.descuentoAhorro ?: "") }
     var ref3 by remember { mutableStateOf(item?.ref3 ?: "") }
     var ref4 by remember { mutableStateOf(item?.ref4 ?: "") }
+    // Contactos extra (100% locales): TT (2), teléfono fijo de casa y nombre/relación de cada referencia.
+    val contactosDao = (androidx.compose.ui.platform.LocalContext.current.applicationContext as MainApplication).container.database.registroContactosDao()
+    var numTT2 by remember { mutableStateOf("") }
+    var numCasa by remember { mutableStateOf("") }
+    var ref1Nombre by remember { mutableStateOf("") }
+    var ref1Relacion by remember { mutableStateOf("") }
+    var ref2Nombre by remember { mutableStateOf("") }
+    var ref2Relacion by remember { mutableStateOf("") }
+    var ref3Nombre by remember { mutableStateOf("") }
+    var ref3Relacion by remember { mutableStateOf("") }
+    var ref4Nombre by remember { mutableStateOf("") }
+    var ref4Relacion by remember { mutableStateOf("") }
+    LaunchedEffect(item?.id) {
+        item?.id?.let { idReg ->
+            contactosDao.obtener(idReg)?.let { c ->
+                numTT2 = c.numTT2; numCasa = c.numCasa
+                ref1Nombre = c.ref1Nombre; ref1Relacion = c.ref1Relacion
+                ref2Nombre = c.ref2Nombre; ref2Relacion = c.ref2Relacion
+                ref3Nombre = c.ref3Nombre; ref3Relacion = c.ref3Relacion
+                ref4Nombre = c.ref4Nombre; ref4Relacion = c.ref4Relacion
+            }
+        }
+    }
+    var diaPago by remember { mutableStateOf(item?.diaPago ?: "") }
+    var domicilioLaboral by remember { mutableStateOf(item?.domicilioLaboral ?: "") }
+    var diasAtraso by remember { mutableStateOf(item?.diasAtraso ?: "") }
+    var diasApertura by remember { mutableStateOf(item?.diasApertura ?: "") }
+    var buscandoUbicacionLaboral by remember { mutableStateOf(false) }
+    var estadoMenuExpanded by remember { mutableStateOf(false) }
+    var buscandoUbicacion by remember { mutableStateOf(false) }
+    var activePhotoSlot by remember { mutableStateOf(1) }
+    // Buscar domicilio escribiendo la dirección (sin necesidad de estar en el sitio): se
+    // geocodifica el texto igual que en Ruta IA y se llena el campo con "lat,lng".
+    var mostrarBuscarDireccionOficial by remember { mutableStateOf(false) }
+    var mostrarBuscarDireccionLaboral by remember { mutableStateOf(false) }
+    var buscandoDireccionTexto by remember { mutableStateOf(false) }
+
+    // Leer el nombre desde una foto (OCR), igual que "Buscar con foto" en la lista, pero aquí
+    // el resultado llena el campo Nombre en vez de disparar una búsqueda.
+    val coroutineScope = rememberCoroutineScope()
+    var buscandoNombrePorFoto by remember { mutableStateOf(false) }
+    var mostrarSelectorFotoNombre by remember { mutableStateOf(false) }
+    var fotoNombreUri by remember { mutableStateOf<Uri?>(null) }
+
+    fun procesarFotoNombre(uri: Uri?) {
+        if (uri == null) return
+        buscandoNombrePorFoto = true
+        coroutineScope.launch {
+            val datos = extraerDatosClienteDeImagen(context, uri)
+            buscandoNombrePorFoto = false
+            if (datos.nombre.isNullOrBlank() && datos.monto.isNullOrBlank() && datos.semana.isNullOrBlank() && datos.cu.isNullOrBlank() && datos.diasAtraso.isNullOrBlank()) {
+                Toast.makeText(context, "No se detectó un nombre en la foto, intenta con otra más clara", Toast.LENGTH_LONG).show()
+            } else {
+                if (!datos.nombre.isNullOrBlank()) nombre = datos.nombre
+                if (!datos.monto.isNullOrBlank()) requisito = datos.monto
+                if (!datos.semana.isNullOrBlank()) semana = datos.semana
+                if (!datos.diasAtraso.isNullOrBlank()) {
+                    diasAtraso = datos.diasAtraso
+                    diasApertura = calcularDiasApertura(datos.diasAtraso.toInt()).toString()
+                }
+                if (!datos.cu.isNullOrBlank() && folioP.isBlank()) folioP = datos.cu
+                // Día de pago = día de la semana de (hoy - días de atraso). Solo si está vacío (no pisa uno escrito a mano).
+                if (diaPago.isBlank()) datos.diasAtraso?.toIntOrNull()?.let { diaDePagoDesdeAtraso(it)?.let { dia -> diaPago = dia } }
+            }
+        }
+    }
+    val ocrNombreTakePictureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success -> if (success) procesarFotoNombre(fotoNombreUri) }
+    val ocrNombrePickImageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> procesarFotoNombre(uri) }
+    if (mostrarSelectorFotoNombre) {
+        AlertDialog(
+            onDismissRequest = { mostrarSelectorFotoNombre = false },
+            title = { Text("Leer nombre de una foto") },
+            text = { Text("Toma una foto o elige una de la galería. Se leerá el texto para llenar el Nombre, el Req y el Sem.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    mostrarSelectorFotoNombre = false
+                    val photoFile = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "nombre_ocr_${System.currentTimeMillis()}.jpg")
+                    val uri = FileProvider.getUriForFile(context, "com.example.matrizapp.fileprovider", photoFile)
+                    fotoNombreUri = uri
+                    ocrNombreTakePictureLauncher.launch(uri)
+                }) { Text("Cámara") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    mostrarSelectorFotoNombre = false
+                    ocrNombrePickImageLauncher.launch("image/*")
+                }) { Text("Galería") }
+            }
+        )
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (item != null && viewModel != null) viewModel.onPhotoTaken(item.id, success)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (esNuevo) "Nuevo registro" else "Editar registro") },
+        text = {
+            Column(
+                modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") },
+                    trailingIcon = {
+                        if (buscandoNombrePorFoto) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            IconButton(onClick = { mostrarSelectorFotoNombre = true }) {
+                                Icon(Icons.Default.CameraAlt, contentDescription = "Leer nombre de una foto")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (mostrarCamposExtra) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = semana, onValueChange = { semana = it }, label = { Text("Sem") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = diasAtraso,
+                            onValueChange = { nuevo ->
+                                diasAtraso = nuevo.filter { it.isDigit() }.take(4)
+                                // Apertura se recalcula con el día actual solo cuando cambia Días de atraso
+                                // (así un registro guardado no se mueve solo al abrirlo otro día).
+                                diasApertura = diasAtraso.toIntOrNull()?.let { calcularDiasApertura(it).toString() } ?: ""
+                            },
+                            label = { Text("Días atraso") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        // Días apertura y Sem apertura ahora se pueden corregir a mano. Se guarda solo Días apertura;
+                        // Sem apertura sale de ahí. Si se escribe la semana, se guarda el primer día de esa semana.
+                        // Si luego se cambia Días atraso, apertura se vuelve a calcular y pisa lo escrito.
+                        OutlinedTextField(
+                            value = diasApertura,
+                            onValueChange = { nuevo -> diasApertura = nuevo.filter { it.isDigit() }.take(3) },
+                            label = { Text("Días apertura") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = diasApertura.toIntOrNull()?.let { diasAperturaASemanas(it).toString() } ?: "",
+                            onValueChange = { nuevo ->
+                                val digitos = nuevo.filter { it.isDigit() }.take(1)
+                                if (digitos.isEmpty()) diasApertura = ""
+                                else digitos.toInt().takeIf { it in 0..8 }?.let { diasApertura = primerDiaDeSemanaApertura(it).toString() }
+                            },
+                            label = { Text("Sem apertura") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = semana, onValueChange = { semana = it }, label = { Text("Sem") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(
+                    value = requisito, onValueChange = { requisito = it }, label = { Text("Req") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (mostrarCamposExtra) {
+                    OutlinedTextField(
+                        value = diaPago, onValueChange = { diaPago = it }, label = { Text("Día de pago") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(
+                    value = numTT, onValueChange = { numTT = it }, label = { Text(if (mostrarCamposExtra) "Num de TT (1)" else "Num TT") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (mostrarCamposExtra) {
+                    OutlinedTextField(
+                        value = numTT2, onValueChange = { numTT2 = it }, label = { Text("Num de TT (2)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = numCasa, onValueChange = { numCasa = it }, label = { Text("Num Casa (fijo)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                GrupoReferencia("Ref 1", ref1Nombre, { ref1Nombre = it }, ref1, { ref1 = it }, ref1Relacion, { ref1Relacion = it }, mostrarCamposExtra)
+                GrupoReferencia("Ref 2", ref2Nombre, { ref2Nombre = it }, ref2, { ref2 = it }, ref2Relacion, { ref2Relacion = it }, mostrarCamposExtra)
+                AvisoNumerosRepetidos(rememberCoincidenciasNumeros(numTT, ref1, ref2, ref3, ref4, item?.id), onAbrirRegistro)
+                if (mostrarCamposExtra) {
+                    GrupoReferencia("Ref 3", ref3Nombre, { ref3Nombre = it }, ref3, { ref3 = it }, ref3Relacion, { ref3Relacion = it }, true)
+                    GrupoReferencia("Ref 4", ref4Nombre, { ref4Nombre = it }, ref4, { ref4 = it }, ref4Relacion, { ref4Relacion = it }, true)
+                }
+                OutlinedTextField(value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            }
+        },
+        confirmButton = { Button(onClick = { onConfirm(item.id, estado, observaciones) }) { Text("Guardar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
+/**
+ * Formulario completo de Matriz: sirve tanto para crear un registro nuevo (item = null)
+ * como para editar todos los campos de uno existente.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MatrizFullFormDialog(
+    item: MatrizEntity?,
+    viewModel: MatrizViewModel? = null,
+    onDismiss: () -> Unit,
+    onSave: (id: String, nombre: String, semana: String, requisito: String, numTT: String, ref1: String, ref2: String,
+             observaciones: String, estado: String, ubicacion: String, fecha: Long, hora: String, ruta: String, folioP: String,
+             descuentoPago: String, descuentoAhorro: String,
+             ref3: String, ref4: String, diaPago: String, domicilioLaboral: String,
+             diasAtraso: String, diasApertura: String) -> Unit,
+    // Ref 3/Ref 4/Día de pago/Domicilio Laboral solo existen en matriz_table (no en Pase): el
+    // alta de Pase pasa false para no mostrar campos que luego no se guardarían en ningún lado.
+    mostrarCamposExtra: Boolean = true,
+    // Solo para registro nuevo (item == null): valores iniciales de los campos (lo usa Ruta IA para
+    // registrar como cliente nuevo una parada que no está en Matriz).
+    prefill: MatrizEntity? = null,
+    // Si viene, el aviso de "registros en la misma ubicación" deja abrir ese registro en Matriz.
+    onAbrirRegistro: ((String) -> Unit)? = null
+) {
+    val context = LocalContext.current
+    val esNuevo = item == null
+    val base = item ?: prefill
+
+    // ID: si es un registro existente, arranca con su ID actual; si es nuevo, sugiere uno
+    // autogenerado (hex corto), pero en ambos casos el usuario lo puede editar por si choca
+    // con un ID que ya haya generado AppSheet.
+    var idEditable by remember { mutableStateOf(item?.id ?: java.util.UUID.randomUUID().toString().replace("-", "").take(8)) }
+
+    var nombre by remember { mutableStateOf(base?.nombre ?: "") }
+    var semana by remember { mutableStateOf(base?.semana ?: "") }
+    var requisito by remember { mutableStateOf(base?.requisito ?: "") }
+    var numTT by remember { mutableStateOf(base?.numTT ?: "") }
+    var ref1 by remember { mutableStateOf(base?.ref1 ?: "") }
+    var ref2 by remember { mutableStateOf(base?.ref2 ?: "") }
+    var observaciones by remember { mutableStateOf(base?.observaciones ?: "") }
+    var estado by remember { mutableStateOf(base?.estado ?: "") }
+    var ubicacion by remember { mutableStateOf(base?.ubicacion ?: "") }
+    // Fecha y Hora (el selector combinado de arriba) siempre inicia en el momento actual.
+    // El campo "Hora" de abajo es independiente: si es un registro existente conserva su
+    // hora guardada, y si es nuevo empieza en blanco para que se elija a mano.
+    var fechaMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var hora by remember { mutableStateOf(item?.hora ?: "") }
+    var ruta by remember { mutableStateOf(item?.ruta ?: "") }
+    var folioP by remember { mutableStateOf(base?.folioP ?: "") }
+    var descuentoPago by remember { mutableStateOf(item?.descuentoPago ?: "") }
+    var descuentoAhorro by remember { mutableStateOf(item?.descuentoAhorro ?: "") }
+    var ref3 by remember { mutableStateOf(item?.ref3 ?: "") }
+    var ref4 by remember { mutableStateOf(item?.ref4 ?: "") }
+    // Contactos extra (100% locales): TT (2), teléfono fijo de casa y nombre/relación de cada referencia.
+    val contactosDao = (androidx.compose.ui.platform.LocalContext.current.applicationContext as MainApplication).container.database.registroContactosDao()
+    var numTT2 by remember { mutableStateOf("") }
+    var numCasa by remember { mutableStateOf("") }
+    var ref1Nombre by remember { mutableStateOf("") }
+    var ref1Relacion by remember { mutableStateOf("") }
+    var ref2Nombre by remember { mutableStateOf("") }
+    var ref2Relacion by remember { mutableStateOf("") }
+    var ref3Nombre by remember { mutableStateOf("") }
+    var ref3Relacion by remember { mutableStateOf("") }
+    var ref4Nombre by remember { mutableStateOf("") }
+    var ref4Relacion by remember { mutableStateOf("") }
+    LaunchedEffect(item?.id) {
+        item?.id?.let { idReg ->
+            contactosDao.obtener(idReg)?.let { c ->
+                numTT2 = c.numTT2; numCasa = c.numCasa
+                ref1Nombre = c.ref1Nombre; ref1Relacion = c.ref1Relacion
+                ref2Nombre = c.ref2Nombre; ref2Relacion = c.ref2Relacion
+                ref3Nombre = c.ref3Nombre; ref3Relacion = c.ref3Relacion
+                ref4Nombre = c.ref4Nombre; ref4Relacion = c.ref4Relacion
+            }
+        }
+    }
     var diaPago by remember { mutableStateOf(item?.diaPago ?: "") }
     var domicilioLaboral by remember { mutableStateOf(item?.domicilioLaboral ?: "") }
     var diasAtraso by remember { mutableStateOf(item?.diasAtraso ?: "") }
@@ -877,6 +1170,16 @@ fun MatrizFullFormDialog(
             Button(
                 onClick = {
                     onSave(idEditable, nombre, semana, requisito, numTT, ref1, ref2, observaciones, estado, ubicacion, fechaMillis, hora, ruta, folioP, descuentoPago, descuentoAhorro, ref3, ref4, diaPago, domicilioLaboral, diasAtraso, diasApertura)
+                    if (mostrarCamposExtra) guardarContactosRegistro(
+                        contactosDao, item?.id, idEditable,
+                        RegistroContactosEntity(
+                            id = idEditable, numTT2 = numTT2.trim(), numCasa = numCasa.trim(),
+                            ref1Nombre = ref1Nombre.trim(), ref1Relacion = ref1Relacion.trim(),
+                            ref2Nombre = ref2Nombre.trim(), ref2Relacion = ref2Relacion.trim(),
+                            ref3Nombre = ref3Nombre.trim(), ref3Relacion = ref3Relacion.trim(),
+                            ref4Nombre = ref4Nombre.trim(), ref4Relacion = ref4Relacion.trim()
+                        )
+                    )
                 },
                 enabled = nombre.isNotBlank() && idEditable.isNotBlank()
             ) { Text("Guardar") }
@@ -2010,4 +2313,30 @@ suspend fun compartirSem6PorWhatsApp(
     } catch (e: Exception) {
         Toast.makeText(context, "No se pudo compartir: ${e.message}", Toast.LENGTH_LONG).show()
     }
+}
+
+/** Una referencia: nombre, teléfono y relación en texto libre (ej. "Hermano"). Sin datos extra (Pase) solo el teléfono. */
+@Composable
+private fun GrupoReferencia(
+    titulo: String,
+    nombre: String, onNombre: (String) -> Unit,
+    telefono: String, onTelefono: (String) -> Unit,
+    relacion: String, onRelacion: (String) -> Unit,
+    conDatosExtra: Boolean
+) {
+    if (conDatosExtra) OutlinedTextField(
+        value = nombre, onValueChange = onNombre, label = { Text("Nombre ($titulo)") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
+        modifier = Modifier.fillMaxWidth()
+    )
+    OutlinedTextField(
+        value = telefono, onValueChange = onTelefono, label = { Text(if (conDatosExtra) "Teléfono ($titulo)" else titulo) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        modifier = Modifier.fillMaxWidth()
+    )
+    if (conDatosExtra) OutlinedTextField(
+        value = relacion, onValueChange = onRelacion, label = { Text("Relación ($titulo)") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+        modifier = Modifier.fillMaxWidth()
+    )
 }

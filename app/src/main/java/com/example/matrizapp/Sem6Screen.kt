@@ -505,7 +505,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     )
                 } else {
                     Spacer(modifier = Modifier.height(4.dp))
-                    ContactActionsRow(numTT = item.numTT, ubicacion = item.ubicacion)
+                    DetalleContactosPorId(item.id) { ContactActionsRow(numTT = item.numTT, ubicacion = item.ubicacion) }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))

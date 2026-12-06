@@ -169,6 +169,8 @@ interface MatrizDao {
     fun getAllMatriz(): Flow<List<MatrizEntity>>
     @Query("SELECT * FROM matriz_table WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): MatrizEntity?
+    @Query("SELECT * FROM matriz_table WHERE id = :id LIMIT 1")
+    fun observarPorId(id: String): Flow<MatrizEntity?>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<MatrizEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
