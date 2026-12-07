@@ -603,14 +603,24 @@ fun MatrizFullFormDialog(
         if (item != null && viewModel != null) viewModel.onPhotoTaken(item.id, success)
     }
 
-    AlertDialog(
+    var editarApertura by remember { mutableStateOf(false) }
+    var mostrarRef34 by remember { mutableStateOf(false) }
+    val tieneRef34 = mostrarRef34 || listOf(ref3, ref4, ref3Nombre, ref3Relacion, ref4Nombre, ref4Relacion).any { it.isNotBlank() }
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (esNuevo) "Nuevo registro" else "Editar registro") },
-        text = {
-            Column(
-                modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (esNuevo) "Nuevo registro" else "Editar registro", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Cerrar sin guardar") }
+                }
+                Column(
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                SeccionForm("Cliente") {
                 OutlinedTextField(
                     value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") },
                     trailingIcon = {
@@ -624,98 +634,141 @@ fun MatrizFullFormDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (mostrarCamposExtra) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (mostrarCamposExtra) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = semana, onValueChange = { semana = it }, label = { Text("Sem") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = diasAtraso,
+                                onValueChange = { nuevo ->
+                                    diasAtraso = nuevo.filter { it.isDigit() }.take(4)
+                                    // Apertura se recalcula con el día actual solo cuando cambia Días de atraso
+                                    // (así un registro guardado no se mueve solo al abrirlo otro día).
+                                    diasApertura = diasAtraso.toIntOrNull()?.let { calcularDiasApertura(it).toString() } ?: ""
+                                },
+                                label = { Text("Días atraso") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = requisito, onValueChange = { requisito = it }, label = { Text("Req") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = diaPago, onValueChange = { diaPago = it }, label = { Text("Día de pago") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        // Días apertura y Sem apertura se calculan solos: se muestran en una línea y solo se abren para corregirlos.
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Apertura: ${diasApertura.ifBlank { "-" }} días · Semana ${diasApertura.toIntOrNull()?.let { diasAperturaASemanas(it).toString() } ?: "-"}",
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { editarApertura = !editarApertura }) { Text(if (editarApertura) "Listo" else "Editar") }
+                        }
+                        if (editarApertura) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            // Se guarda solo Días apertura; Sem apertura sale de ahí. Si se escribe la semana, se guarda el primer día
+                            // de esa semana. Si luego se cambia Días atraso, apertura se vuelve a calcular y pisa lo escrito.
+                            OutlinedTextField(
+                                value = diasApertura,
+                                onValueChange = { nuevo -> diasApertura = nuevo.filter { it.isDigit() }.take(3) },
+                                label = { Text("Días apertura") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = diasApertura.toIntOrNull()?.let { diasAperturaASemanas(it).toString() } ?: "",
+                                onValueChange = { nuevo ->
+                                    val digitos = nuevo.filter { it.isDigit() }.take(1)
+                                    if (digitos.isEmpty()) diasApertura = ""
+                                    else digitos.toInt().takeIf { it in 0..8 }?.let { diasApertura = primerDiaDeSemanaApertura(it).toString() }
+                                },
+                                label = { Text("Sem apertura") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    } else {
                         OutlinedTextField(
                             value = semana, onValueChange = { semana = it }, label = { Text("Sem") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
-                            value = diasAtraso,
-                            onValueChange = { nuevo ->
-                                diasAtraso = nuevo.filter { it.isDigit() }.take(4)
-                                // Apertura se recalcula con el día actual solo cuando cambia Días de atraso
-                                // (así un registro guardado no se mueve solo al abrirlo otro día).
-                                diasApertura = diasAtraso.toIntOrNull()?.let { calcularDiasApertura(it).toString() } ?: ""
-                            },
-                            label = { Text("Días atraso") },
+                            value = requisito, onValueChange = { requisito = it }, label = { Text("Req") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        // Días apertura y Sem apertura ahora se pueden corregir a mano. Se guarda solo Días apertura;
-                        // Sem apertura sale de ahí. Si se escribe la semana, se guarda el primer día de esa semana.
-                        // Si luego se cambia Días atraso, apertura se vuelve a calcular y pisa lo escrito.
+                }
+
+                SeccionForm("Teléfonos del titular") {
+                    if (mostrarCamposExtra) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = numTT, onValueChange = { numTT = it }, label = { Text("Num de TT (1)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = numTT2, onValueChange = { numTT2 = it }, label = { Text("Num de TT (2)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.weight(1f)
+                            )
+                        }
                         OutlinedTextField(
-                            value = diasApertura,
-                            onValueChange = { nuevo -> diasApertura = nuevo.filter { it.isDigit() }.take(3) },
-                            label = { Text("Días apertura") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
+                            value = numCasa, onValueChange = { numCasa = it }, label = { Text("Num Casa (fijo)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth()
                         )
+                    } else {
                         OutlinedTextField(
-                            value = diasApertura.toIntOrNull()?.let { diasAperturaASemanas(it).toString() } ?: "",
-                            onValueChange = { nuevo ->
-                                val digitos = nuevo.filter { it.isDigit() }.take(1)
-                                if (digitos.isEmpty()) diasApertura = ""
-                                else digitos.toInt().takeIf { it in 0..8 }?.let { diasApertura = primerDiaDeSemanaApertura(it).toString() }
-                            },
-                            label = { Text("Sem apertura") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f)
+                            value = numTT, onValueChange = { numTT = it }, label = { Text("Num TT") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth()
                         )
                     }
-                } else {
-                    OutlinedTextField(
-                        value = semana, onValueChange = { semana = it }, label = { Text("Sem") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                OutlinedTextField(
-                    value = requisito, onValueChange = { requisito = it }, label = { Text("Req") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (mostrarCamposExtra) {
-                    OutlinedTextField(
-                        value = diaPago, onValueChange = { diaPago = it }, label = { Text("Día de pago") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                OutlinedTextField(
-                    value = numTT, onValueChange = { numTT = it }, label = { Text(if (mostrarCamposExtra) "Num de TT (1)" else "Num TT") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (mostrarCamposExtra) {
-                    OutlinedTextField(
-                        value = numTT2, onValueChange = { numTT2 = it }, label = { Text("Num de TT (2)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = numCasa, onValueChange = { numCasa = it }, label = { Text("Num Casa (fijo)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                GrupoReferencia("Ref 1", ref1Nombre, { ref1Nombre = it }, ref1, { ref1 = it }, ref1Relacion, { ref1Relacion = it }, mostrarCamposExtra)
-                GrupoReferencia("Ref 2", ref2Nombre, { ref2Nombre = it }, ref2, { ref2 = it }, ref2Relacion, { ref2Relacion = it }, mostrarCamposExtra)
-                AvisoNumerosRepetidos(rememberCoincidenciasNumeros(numTT, ref1, ref2, ref3, ref4, item?.id), onAbrirRegistro)
-                if (mostrarCamposExtra) {
-                    GrupoReferencia("Ref 3", ref3Nombre, { ref3Nombre = it }, ref3, { ref3 = it }, ref3Relacion, { ref3Relacion = it }, true)
-                    GrupoReferencia("Ref 4", ref4Nombre, { ref4Nombre = it }, ref4, { ref4 = it }, ref4Relacion, { ref4Relacion = it }, true)
                 }
 
-                OutlinedTextField(value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                SeccionForm("Referencias") {
+                    GrupoReferencia("Ref 1", ref1Nombre, { ref1Nombre = it }, ref1, { ref1 = it }, ref1Relacion, { ref1Relacion = it }, mostrarCamposExtra)
+                    GrupoReferencia("Ref 2", ref2Nombre, { ref2Nombre = it }, ref2, { ref2 = it }, ref2Relacion, { ref2Relacion = it }, mostrarCamposExtra)
+                    if (mostrarCamposExtra) {
+                        if (tieneRef34) {
+                            GrupoReferencia("Ref 3", ref3Nombre, { ref3Nombre = it }, ref3, { ref3 = it }, ref3Relacion, { ref3Relacion = it }, true)
+                            GrupoReferencia("Ref 4", ref4Nombre, { ref4Nombre = it }, ref4, { ref4 = it }, ref4Relacion, { ref4Relacion = it }, true)
+                        } else {
+                            TextButton(onClick = { mostrarRef34 = true }) { Text("+ Agregar referencia 3 y 4") }
+                        }
+                    }
+                    AvisoNumerosRepetidos(rememberCoincidenciasNumeros(numTT, ref1, ref2, ref3, ref4, item?.id), onAbrirRegistro)
+                }
 
-                SelectorEstados(valor = estado, opciones = ESTADOS_MATRIZ) { estado = it }
+                SeccionForm("Status y notas", resumen = listOfNotNull(estado.takeIf { it.isNotBlank() }, if (observaciones.isNotBlank()) "1 nota" else null).joinToString(" · "), abiertaInicial = false) {
+                    SelectorEstados(valor = estado, opciones = ESTADOS_MATRIZ) { estado = it }
+                    OutlinedTextField(value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                // Oferta de descuento del día: solo se manda al titular por SMS después del mensaje
+                // normal, y se borra sola a medianoche (válida solo por el día en que se captura).
+                Text("Oferta de descuento (solo por hoy, solo SMS al titular)", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = descuentoPago, onValueChange = { descuentoPago = it }, label = { Text("Pago con descuento") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = descuentoAhorro, onValueChange = { descuentoAhorro = it }, label = { Text("Ahorro") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
+                    )
+                }
 
+                }
+
+                SeccionForm("Ubicación, ruta y fecha", resumen = listOf(ruta, if (ubicacion.isNotBlank()) "con ubicación" else "").filter { it.isNotBlank() }.joinToString(" · "), abiertaInicial = false) {
                 OutlinedTextField(
                     value = ubicacion, onValueChange = { ubicacion = filtrarCoordenadas(it) }, label = { Text("Domicilio Oficial") },
                     trailingIcon = {
@@ -800,6 +853,56 @@ fun MatrizFullFormDialog(
                     }
                 }
 
+                val fechaFormateada = remember(fechaMillis) {
+                    SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(java.util.Date(fechaMillis))
+                }
+                OutlinedTextField(
+                    value = fechaFormateada, onValueChange = {}, readOnly = true,
+                    label = { Text("Fecha y Hora") },
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = fechaMillis }
+                            android.app.DatePickerDialog(context, { _, y, m, d ->
+                                android.app.TimePickerDialog(context, { _, h, min ->
+                                    cal.set(y, m, d, h, min, 0)
+                                    fechaMillis = cal.timeInMillis
+                                    hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(cal.time)
+                                }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show()
+                            }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                        }) { Icon(Icons.Default.CalendarMonth, contentDescription = "Elegir fecha y hora") }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Ruta", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = ruta == "Cartucho 1", onClick = { ruta = "Cartucho 1" }, label = { Text("Cartucho 1") })
+                    FilterChip(selected = ruta == "Cartucho 2", onClick = { ruta = "Cartucho 2" }, label = { Text("Cartucho 2") })
+                }
+                OutlinedTextField(value = folioP, onValueChange = { folioP = it }, label = { Text("CU") }, modifier = Modifier.fillMaxWidth())
+
+                // Hora editable por separado (igual que en AppSheet): se autocompleta al elegir
+                // fecha y hora arriba, pero se puede ajustar aparte sin tocar la fecha.
+                OutlinedTextField(
+                    value = hora, onValueChange = { hora = it }, label = { Text("Hora") },
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = fechaMillis }
+                            android.app.TimePickerDialog(context, { _, h, min ->
+                                hora = String.format(Locale.getDefault(), "%02d:%02d:00", h, min)
+                            }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show()
+                        }) { Icon(Icons.Default.AccessTime, contentDescription = "Elegir hora") }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                // ID: autogenerado, pero editable por si choca con uno que ya generó AppSheet.
+                OutlinedTextField(
+                    value = idEditable, onValueChange = { idEditable = it }, label = { Text("ID") },
+                    supportingText = { Text("Se genera automático, pero puedes cambiarlo si choca con otro ID") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                }
+
+                SeccionForm("Fotos", resumen = listOf(item?.imagenUrl, item?.imagenUrl2).count { !it.isNullOrBlank() }.let { if (it > 0) "$it foto(s)" else "" }, abiertaInicial = false) {
                 // Imagen e Imagen 2 van después de los domicilios, igual que en AppSheet.
                 // Solo disponibles al editar un registro existente (se necesita su ID).
                 Text("Imagen", style = MaterialTheme.typography.labelMedium)
@@ -830,72 +933,15 @@ fun MatrizFullFormDialog(
                     Text("Guarda el registro primero para poder agregar fotos.", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                 }
 
-                val fechaFormateada = remember(fechaMillis) {
-                    SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(java.util.Date(fechaMillis))
                 }
-                OutlinedTextField(
-                    value = fechaFormateada, onValueChange = {}, readOnly = true,
-                    label = { Text("Fecha y Hora") },
-                    trailingIcon = {
-                        IconButton(onClick = {
-                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = fechaMillis }
-                            android.app.DatePickerDialog(context, { _, y, m, d ->
-                                android.app.TimePickerDialog(context, { _, h, min ->
-                                    cal.set(y, m, d, h, min, 0)
-                                    fechaMillis = cal.timeInMillis
-                                    hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(cal.time)
-                                }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show()
-                            }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
-                        }) { Icon(Icons.Default.CalendarMonth, contentDescription = "Elegir fecha y hora") }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Ruta", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = ruta == "Cartucho 1", onClick = { ruta = "Cartucho 1" }, label = { Text("Cartucho 1") })
-                    FilterChip(selected = ruta == "Cartucho 2", onClick = { ruta = "Cartucho 2" }, label = { Text("Cartucho 2") })
+                Spacer(Modifier.height(8.dp))
                 }
-                OutlinedTextField(value = folioP, onValueChange = { folioP = it }, label = { Text("CU") }, modifier = Modifier.fillMaxWidth())
-
-                // Oferta de descuento del día: solo se manda al titular por SMS después del mensaje
-                // normal, y se borra sola a medianoche (válida solo por el día en que se captura).
-                Text("Oferta de descuento (solo por hoy, solo SMS al titular)", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = descuentoPago, onValueChange = { descuentoPago = it }, label = { Text("Pago con descuento") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = descuentoAhorro, onValueChange = { descuentoAhorro = it }, label = { Text("Ahorro") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Hora editable por separado (igual que en AppSheet): se autocompleta al elegir
-                // fecha y hora arriba, pero se puede ajustar aparte sin tocar la fecha.
-                OutlinedTextField(
-                    value = hora, onValueChange = { hora = it }, label = { Text("Hora") },
-                    trailingIcon = {
-                        IconButton(onClick = {
-                            val cal = java.util.Calendar.getInstance().apply { timeInMillis = fechaMillis }
-                            android.app.TimePickerDialog(context, { _, h, min ->
-                                hora = String.format(Locale.getDefault(), "%02d:%02d:00", h, min)
-                            }, cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), true).show()
-                        }) { Icon(Icons.Default.AccessTime, contentDescription = "Elegir hora") }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                // ID: autogenerado, pero editable por si choca con uno que ya generó AppSheet.
-                OutlinedTextField(
-                    value = idEditable, onValueChange = { idEditable = it }, label = { Text("ID") },
-                    supportingText = { Text("Se genera automático, pero puedes cambiarlo si choca con otro ID") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
+                Divider()
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onDismiss) { Text("Cancelar") }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
                     onSave(idEditable, nombre, semana, requisito, numTT, ref1, ref2, observaciones, estado, ubicacion, fechaMillis, hora, ruta, folioP, descuentoPago, descuentoAhorro, ref3, ref4, diaPago, domicilioLaboral, diasAtraso, diasApertura)
                     if (mostrarCamposExtra) guardarContactosRegistro(
                         contactosDao, item?.id, idEditable,
@@ -907,12 +953,13 @@ fun MatrizFullFormDialog(
                             ref4Nombre = ref4Nombre.trim(), ref4Relacion = ref4Relacion.trim()
                         )
                     )
-                },
-                enabled = nombre.isNotBlank() && idEditable.isNotBlank()
-            ) { Text("Guardar") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
+                        },
+                        enabled = nombre.isNotBlank() && idEditable.isNotBlank()
+                    ) { Text("Guardar") }
+                }
+            }
+        }
+    }
 }
 
 /** Diálogo simple para escribir una dirección de texto y geocodificarla (misma lógica que Ruta
@@ -2042,7 +2089,7 @@ suspend fun compartirSem6PorWhatsApp(
     }
 }
 
-/** Una referencia: nombre, teléfono y relación en texto libre (ej. "Hermano"). Sin datos extra (Pase) solo el teléfono. */
+/** Una referencia: nombre arriba; teléfono y relación (texto libre, ej. "Hermano") en una sola fila. Sin datos extra (Pase) solo el teléfono. */
 @Composable
 private fun GrupoReferencia(
     titulo: String,
@@ -2051,19 +2098,53 @@ private fun GrupoReferencia(
     relacion: String, onRelacion: (String) -> Unit,
     conDatosExtra: Boolean
 ) {
-    if (conDatosExtra) OutlinedTextField(
-        value = nombre, onValueChange = onNombre, label = { Text("Nombre ($titulo)") }, singleLine = true,
+    if (!conDatosExtra) {
+        OutlinedTextField(
+            value = telefono, onValueChange = onTelefono, label = { Text(titulo) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.fillMaxWidth()
+        )
+        return
+    }
+    Text(titulo.replace("Ref", "Referencia"), style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    OutlinedTextField(
+        value = nombre, onValueChange = onNombre, label = { Text("Nombre") }, singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
         modifier = Modifier.fillMaxWidth()
     )
-    OutlinedTextField(
-        value = telefono, onValueChange = onTelefono, label = { Text(if (conDatosExtra) "Teléfono ($titulo)" else titulo) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-        modifier = Modifier.fillMaxWidth()
-    )
-    if (conDatosExtra) OutlinedTextField(
-        value = relacion, onValueChange = onRelacion, label = { Text("Relación ($titulo)") }, singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
-        modifier = Modifier.fillMaxWidth()
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = telefono, onValueChange = onTelefono, label = { Text("Teléfono") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedTextField(
+            value = relacion, onValueChange = onRelacion, label = { Text("Relación") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/** Sección plegable del formulario: título, un resumen cuando está cerrada y su contenido cuando está abierta. */
+@Composable
+private fun SeccionForm(
+    titulo: String,
+    resumen: String = "",
+    abiertaInicial: Boolean = true,
+    contenido: @Composable ColumnScope.() -> Unit
+) {
+    var abierta by remember { mutableStateOf(abiertaInicial) }
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { abierta = !abierta }, verticalAlignment = Alignment.CenterVertically) {
+                Text(titulo.uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                if (!abierta && resumen.isNotBlank()) {
+                    Text(resumen, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                } else Spacer(Modifier.weight(1f))
+                Icon(if (abierta) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (abierta) "Cerrar sección" else "Abrir sección")
+            }
+            if (abierta) Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = contenido)
+        }
+    }
 }
