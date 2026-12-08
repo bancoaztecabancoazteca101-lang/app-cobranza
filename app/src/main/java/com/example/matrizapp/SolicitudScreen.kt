@@ -415,7 +415,7 @@ fun SolicitudFullFormDialog(
                 modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                CampoCompacto(
                     value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") },
                     trailingIcon = {
                         if (buscandoNombrePorFoto) {
@@ -428,9 +428,9 @@ fun SolicitudFullFormDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(value = numero, onValueChange = { numero = it }, label = { Text("Número") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sucursal, onValueChange = { sucursal = it }, label = { Text("Sucursal") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
+                CampoCompacto(value = numero, onValueChange = { numero = it }, label = { Text("Número") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = sucursal, onValueChange = { sucursal = it }, label = { Text("Sucursal") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(
                     value = ubicacion, onValueChange = { ubicacion = it }, label = { Text("Ubicación") },
                     trailingIcon = {
                         IconButton(onClick = { buscandoUbicacion = true }) {
@@ -483,13 +483,13 @@ fun SolicitudFullFormDialog(
                 )
 
                 Text("Referencia 1", style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(value = nombreRef1, onValueChange = { nombreRef1 = it }, label = { Text("Nombre Ref 1") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = ref1, onValueChange = { ref1 = it }, label = { Text("Teléfono Ref 1") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = nombreRef1, onValueChange = { nombreRef1 = it }, label = { Text("Nombre Ref 1") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = ref1, onValueChange = { ref1 = it }, label = { Text("Teléfono Ref 1") }, modifier = Modifier.fillMaxWidth())
                 Text("Referencia 2", style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(value = nombreRef2, onValueChange = { nombreRef2 = it }, label = { Text("Nombre Ref 2") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = ref2, onValueChange = { ref2 = it }, label = { Text("Teléfono Ref 2") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = nombreRef2, onValueChange = { nombreRef2 = it }, label = { Text("Nombre Ref 2") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = ref2, onValueChange = { ref2 = it }, label = { Text("Teléfono Ref 2") }, modifier = Modifier.fillMaxWidth())
 
-                OutlinedTextField(
+                CampoCompacto(
                     value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") },
                     modifier = Modifier.fillMaxWidth(), minLines = 2
                 )
@@ -633,7 +633,7 @@ fun SolicitudBuscarMatrizDialog(
         title = { Text("Buscar en Matriz") },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                CampoCompacto(
                     value = query, onValueChange = { query = it },
                     label = { Text("Nombre, CU o teléfono") },
                     singleLine = true, modifier = Modifier.fillMaxWidth()

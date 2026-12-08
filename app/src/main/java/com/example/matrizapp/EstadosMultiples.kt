@@ -34,7 +34,7 @@ fun SelectorEstados(
     var abierto by remember { mutableStateOf(false) }
     val seleccion = estadosDe(valor)
     ExposedDropdownMenuBox(expanded = abierto, onExpandedChange = { abierto = it }) {
-        OutlinedTextField(
+        CampoCompacto(
             value = valor, onValueChange = {}, readOnly = true,
             label = { Text("$etiqueta (hasta $MAX_ESTADOS)") },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = abierto) },

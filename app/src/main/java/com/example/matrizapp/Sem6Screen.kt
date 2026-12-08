@@ -447,14 +447,14 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     PortadaThumbnail(rawImageUrl = fotoTitular?.takeIf { it.isNotBlank() } ?: item.imagenUrl, driveHelper = driveHelper, size = 160.dp)
                 }
                 Text("Sem: ${item.sem}  ·  Req: ${formatearReq(item.req)}")
-                OutlinedTextField(
+                CampoCompacto(
                     value = diaPago,
                     onValueChange = { diaPago = it },
                     label = { Text("Día de pago") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                CampoCompacto(
                     value = capital,
                     onValueChange = { input -> capital = input.filter { it.isDigit() || it == '.' } },
                     label = { Text("Capital") },
@@ -464,7 +464,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
+                CampoCompacto(
                     value = planes,
                     onValueChange = { input -> planes = input.filter { it.isDigit() || it == '.' } },
                     label = { Text("Planes") },
@@ -487,7 +487,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                 if (item.colonia.isNotBlank()) Text("Colonia: ${item.colonia}")
                 CalleLabel(ubicacion = item.ubicacion, style = MaterialTheme.typography.bodyMedium)
                 if (item.ultimaFechaVisita.isNotBlank()) Text("Última vez: ${item.ultimaFechaVisita}")
-                OutlinedTextField(
+                CampoCompacto(
                     value = visitasTxt,
                     onValueChange = { input -> visitasTxt = input.filter { it.isDigit() }.take(3) },
                     label = { Text("Visitas") },
@@ -512,7 +512,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                 Divider()
                 Spacer(modifier = Modifier.height(4.dp))
 
-                OutlinedTextField(
+                CampoCompacto(
                     value = seContiene,
                     onValueChange = { input -> seContiene = input.filter { it.isDigit() || it == '.' } },
                     label = { Text("Se Contiene") },
@@ -523,7 +523,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                OutlinedTextField(
+                CampoCompacto(
                     value = abono,
                     onValueChange = { input -> abono = input.filter { it.isDigit() || it == '.' } },
                     label = { Text("Abono") },
@@ -552,7 +552,7 @@ fun Sem6DetailDialog(item: Sem6Item, driveHelper: DriveHelper, viewModel: Sem6Vi
                     }
                 }
 
-                OutlinedTextField(
+                CampoCompacto(
                     value = observaciones,
                     onValueChange = { observaciones = it },
                     label = { Text("Observaciones") },
@@ -693,13 +693,13 @@ fun Sem6NuevoRegistroDialog(viewModel: Sem6ViewModel, onDismiss: () -> Unit, onC
                 modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sem, onValueChange = { sem = it.filter { c -> c.isDigit() } }, label = { Text("Sem") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = req, onValueChange = { req = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Req") }, leadingIcon = { Text("$") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = cu, onValueChange = { cu = it }, label = { Text("CU") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = colonia, onValueChange = { colonia = it }, label = { Text("Colonia") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = numTT, onValueChange = { numTT = it }, label = { Text("Num TT") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
+                CampoCompacto(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = sem, onValueChange = { sem = it.filter { c -> c.isDigit() } }, label = { Text("Sem") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = req, onValueChange = { req = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Req") }, leadingIcon = { Text("$") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = cu, onValueChange = { cu = it }, label = { Text("CU") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = colonia, onValueChange = { colonia = it }, label = { Text("Colonia") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = numTT, onValueChange = { numTT = it }, label = { Text("Num TT") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                CampoCompacto(
                     value = ubicacion, onValueChange = { ubicacion = it }, label = { Text("Ubicación (lat,lng)") },
                     trailingIcon = {
                         Row {
@@ -765,7 +765,7 @@ private fun BuscarDireccionDialogSem6(buscando: Boolean, onDismiss: () -> Unit, 
         title = { Text("Buscar dirección") },
         text = {
             Column {
-                OutlinedTextField(
+                CampoCompacto(
                     value = texto, onValueChange = { texto = it },
                     label = { Text("Dirección (calle, colonia, CP)") },
                     modifier = Modifier.fillMaxWidth(),

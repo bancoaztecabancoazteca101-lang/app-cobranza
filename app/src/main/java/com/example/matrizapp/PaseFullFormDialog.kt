@@ -101,23 +101,23 @@ fun PaseFullFormDialog(
                 modifier = Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = semana, onValueChange = { semana = it }, label = { Text("Sem") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = requisito, onValueChange = { requisito = it }, label = { Text("Req") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = numTT, onValueChange = { numTT = it }, label = { Text("Num TT") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-                OutlinedTextField(value = ref1, onValueChange = { ref1 = it }, label = { Text("Ref 1") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-                OutlinedTextField(value = ref2, onValueChange = { ref2 = it }, label = { Text("Ref 2") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                CampoCompacto(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = semana, onValueChange = { semana = it }, label = { Text("Sem") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = requisito, onValueChange = { requisito = it }, label = { Text("Req") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = numTT, onValueChange = { numTT = it }, label = { Text("Num TT") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                CampoCompacto(value = ref1, onValueChange = { ref1 = it }, label = { Text("Ref 1") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                CampoCompacto(value = ref2, onValueChange = { ref2 = it }, label = { Text("Ref 2") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
 
                 Spacer(Modifier.height(2.dp))
-                OutlinedTextField(value = fechaTexto, onValueChange = { fechaTexto = it }, label = { Text("Fecha y Hora") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = ruta, onValueChange = { ruta = it }, label = { Text("Ruta") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = folioP, onValueChange = { folioP = it }, label = { Text("CU") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = hora, onValueChange = { hora = it }, label = { Text("Hora") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = id, onValueChange = { id = it }, label = { Text("ID") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                CampoCompacto(value = fechaTexto, onValueChange = { fechaTexto = it }, label = { Text("Fecha y Hora") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = ruta, onValueChange = { ruta = it }, label = { Text("Ruta") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = folioP, onValueChange = { folioP = it }, label = { Text("CU") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = hora, onValueChange = { hora = it }, label = { Text("Hora") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = id, onValueChange = { id = it }, label = { Text("ID") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                    CampoCompacto(
                         value = estado,
                         onValueChange = {},
                         readOnly = true,
@@ -148,7 +148,7 @@ fun PaseFullFormDialog(
 
                 Spacer(Modifier.height(4.dp))
                 Text("Datos de Planes")
-                OutlinedTextField(
+                CampoCompacto(
                     value = contiene,
                     onValueChange = { contiene = it },
                     label = { Text("Se Contiene") },
@@ -157,7 +157,7 @@ fun PaseFullFormDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
-                OutlinedTextField(
+                CampoCompacto(
                     value = capitales,
                     onValueChange = { capitales = it },
                     label = { Text("Capitales") },

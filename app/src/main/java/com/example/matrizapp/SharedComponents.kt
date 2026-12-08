@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -617,11 +618,11 @@ fun MatrizFullFormDialog(
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Cerrar sin guardar") }
                 }
                 Column(
-                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                 SeccionForm("Cliente") {
-                OutlinedTextField(
+                CampoCompacto(
                     value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") },
                     trailingIcon = {
                         if (buscandoNombrePorFoto) {
@@ -636,12 +637,12 @@ fun MatrizFullFormDialog(
                 )
                     if (mostrarCamposExtra) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
+                            CampoCompacto(
                                 value = semana, onValueChange = { semana = it }, label = { Text("Sem") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            CampoCompacto(
                                 value = diasAtraso,
                                 onValueChange = { nuevo ->
                                     diasAtraso = nuevo.filter { it.isDigit() }.take(4)
@@ -655,12 +656,12 @@ fun MatrizFullFormDialog(
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
+                            CampoCompacto(
                                 value = requisito, onValueChange = { requisito = it }, label = { Text("Req") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            CampoCompacto(
                                 value = diaPago, onValueChange = { diaPago = it }, label = { Text("Día de pago") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                                 singleLine = true,
@@ -678,14 +679,14 @@ fun MatrizFullFormDialog(
                         if (editarApertura) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             // Se guarda solo Días apertura; Sem apertura sale de ahí. Si se escribe la semana, se guarda el primer día
                             // de esa semana. Si luego se cambia Días atraso, apertura se vuelve a calcular y pisa lo escrito.
-                            OutlinedTextField(
+                            CampoCompacto(
                                 value = diasApertura,
                                 onValueChange = { nuevo -> diasApertura = nuevo.filter { it.isDigit() }.take(3) },
                                 label = { Text("Días apertura") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            CampoCompacto(
                                 value = diasApertura.toIntOrNull()?.let { diasAperturaASemanas(it).toString() } ?: "",
                                 onValueChange = { nuevo ->
                                     val digitos = nuevo.filter { it.isDigit() }.take(1)
@@ -698,12 +699,12 @@ fun MatrizFullFormDialog(
                             )
                         }
                     } else {
-                        OutlinedTextField(
+                        CampoCompacto(
                             value = semana, onValueChange = { semana = it }, label = { Text("Sem") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
+                        CampoCompacto(
                             value = requisito, onValueChange = { requisito = it }, label = { Text("Req") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
@@ -714,21 +715,21 @@ fun MatrizFullFormDialog(
                 SeccionForm("Teléfonos del titular") {
                     if (mostrarCamposExtra) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
+                            CampoCompacto(
                                 value = numTT, onValueChange = { numTT = it }, label = { Text("Num de TT (1)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.weight(1f)
                             )
-                            OutlinedTextField(
+                            CampoCompacto(
                                 value = numTT2, onValueChange = { numTT2 = it }, label = { Text("Num de TT (2)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.weight(1f)
                             )
                         }
-                        OutlinedTextField(
+                        CampoCompacto(
                             value = numCasa, onValueChange = { numCasa = it }, label = { Text("Num Casa (fijo)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth()
                         )
                     } else {
-                        OutlinedTextField(
+                        CampoCompacto(
                             value = numTT, onValueChange = { numTT = it }, label = { Text("Num TT") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth()
                         )
@@ -751,16 +752,16 @@ fun MatrizFullFormDialog(
 
                 SeccionForm("Status y notas", resumen = listOfNotNull(estado.takeIf { it.isNotBlank() }, if (observaciones.isNotBlank()) "1 nota" else null).joinToString(" · "), abiertaInicial = false) {
                     SelectorEstados(valor = estado, opciones = ESTADOS_MATRIZ) { estado = it }
-                    OutlinedTextField(value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    CampoCompacto(value = observaciones, onValueChange = { observaciones = it }, label = { Text("Observaciones") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
                 // Oferta de descuento del día: solo se manda al titular por SMS después del mensaje
                 // normal, y se borra sola a medianoche (válida solo por el día en que se captura).
                 Text("Oferta de descuento (solo por hoy, solo SMS al titular)", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                    CampoCompacto(
                         value = descuentoPago, onValueChange = { descuentoPago = it }, label = { Text("Pago con descuento") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
+                    CampoCompacto(
                         value = descuentoAhorro, onValueChange = { descuentoAhorro = it }, label = { Text("Ahorro") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f)
                     )
@@ -769,7 +770,7 @@ fun MatrizFullFormDialog(
                 }
 
                 SeccionForm("Ubicación, ruta y fecha", resumen = listOf(ruta, if (ubicacion.isNotBlank()) "con ubicación" else "").filter { it.isNotBlank() }.joinToString(" · "), abiertaInicial = false) {
-                OutlinedTextField(
+                CampoCompacto(
                     value = ubicacion, onValueChange = { ubicacion = filtrarCoordenadas(it) }, label = { Text("Domicilio Oficial") },
                     trailingIcon = {
                         Row {
@@ -811,7 +812,7 @@ fun MatrizFullFormDialog(
                 }
                 AvisoMismaUbicacion(rememberCoincidenciasUbicacion(ubicacion, item?.id), onAbrirRegistro)
                 if (mostrarCamposExtra) {
-                    OutlinedTextField(
+                    CampoCompacto(
                         value = domicilioLaboral, onValueChange = { domicilioLaboral = filtrarCoordenadas(it) }, label = { Text("Domicilio Laboral") },
                         trailingIcon = {
                             Row {
@@ -856,7 +857,7 @@ fun MatrizFullFormDialog(
                 val fechaFormateada = remember(fechaMillis) {
                     SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(java.util.Date(fechaMillis))
                 }
-                OutlinedTextField(
+                CampoCompacto(
                     value = fechaFormateada, onValueChange = {}, readOnly = true,
                     label = { Text("Fecha y Hora") },
                     trailingIcon = {
@@ -878,11 +879,11 @@ fun MatrizFullFormDialog(
                     FilterChip(selected = ruta == "Cartucho 1", onClick = { ruta = "Cartucho 1" }, label = { Text("Cartucho 1") })
                     FilterChip(selected = ruta == "Cartucho 2", onClick = { ruta = "Cartucho 2" }, label = { Text("Cartucho 2") })
                 }
-                OutlinedTextField(value = folioP, onValueChange = { folioP = it }, label = { Text("CU") }, modifier = Modifier.fillMaxWidth())
+                CampoCompacto(value = folioP, onValueChange = { folioP = it }, label = { Text("CU") }, modifier = Modifier.fillMaxWidth())
 
                 // Hora editable por separado (igual que en AppSheet): se autocompleta al elegir
                 // fecha y hora arriba, pero se puede ajustar aparte sin tocar la fecha.
-                OutlinedTextField(
+                CampoCompacto(
                     value = hora, onValueChange = { hora = it }, label = { Text("Hora") },
                     trailingIcon = {
                         IconButton(onClick = {
@@ -895,7 +896,7 @@ fun MatrizFullFormDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 // ID: autogenerado, pero editable por si choca con uno que ya generó AppSheet.
-                OutlinedTextField(
+                CampoCompacto(
                     value = idEditable, onValueChange = { idEditable = it }, label = { Text("ID") },
                     supportingText = { Text("Se genera automático, pero puedes cambiarlo si choca con otro ID") },
                     modifier = Modifier.fillMaxWidth()
@@ -2135,9 +2136,16 @@ private fun SeccionForm(
     contenido: @Composable ColumnScope.() -> Unit
 ) {
     var abierta by remember { mutableStateOf(abiertaInicial) }
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(16.dp),
+        shadowElevation = 4.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { abierta = !abierta }, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.padding(end = 8.dp).width(4.dp).height(18.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
                 Text(titulo.uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 if (!abierta && resumen.isNotBlank()) {
                     Text(resumen, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
