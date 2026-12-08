@@ -41,6 +41,8 @@ fun CampoCompacto(
     placeholder: (@Composable () -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
+    prefix: (@Composable () -> Unit)? = null,
+    suffix: (@Composable () -> Unit)? = null,
     supportingText: (@Composable () -> Unit)? = null,
     isError: Boolean = false,
     visualTransformation: VisualTransformation = VisualTransformation.None,
@@ -85,12 +87,14 @@ fun CampoCompacto(
             decorationBox = { campo ->
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (leadingIcon != null) Box(Modifier.padding(end = 6.dp)) { leadingIcon() }
+                    if (prefix != null) ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = colores.onSurfaceVariant)) { prefix() }
                     Box(Modifier.weight(1f).padding(vertical = 2.dp)) {
                         if (value.isEmpty() && placeholder != null) {
                             ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = colores.onSurfaceVariant.copy(alpha = 0.6f))) { placeholder() }
                         }
                         campo()
                     }
+                    if (suffix != null) ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = colores.onSurfaceVariant)) { suffix() }
                     if (trailingIcon != null) Box(Modifier.padding(start = 6.dp).size(32.dp), contentAlignment = Alignment.Center) { trailingIcon() }
                 }
             }
