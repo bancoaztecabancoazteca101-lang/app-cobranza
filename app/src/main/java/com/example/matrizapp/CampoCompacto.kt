@@ -63,7 +63,7 @@ fun CampoCompacto(
     }
     Column(modifier) {
         if (label != null) {
-            Box(Modifier.padding(start = 2.dp, bottom = 2.dp)) {
+            Box(Modifier.padding(start = 2.dp, bottom = 1.dp)) {
                 ProvideTextStyle(MaterialTheme.typography.labelSmall.copy(color = if (enfocado) colores.primary else colores.onSurfaceVariant)) { label() }
             }
         }
@@ -81,21 +81,21 @@ fun CampoCompacto(
             minLines = minLines,
             visualTransformation = visualTransformation,
             interactionSource = interaccion,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 34.dp)
                 .background(colores.surface, forma)
                 .border(if (enfocado) 2.dp else 1.dp, colorBorde, forma),
             decorationBox = { campo ->
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (leadingIcon != null) Box(Modifier.padding(end = 6.dp)) { leadingIcon() }
                     if (prefix != null) ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = colores.onSurfaceVariant)) { prefix() }
-                    Box(Modifier.weight(1f).padding(vertical = 2.dp)) {
+                    Box(Modifier.weight(1f).padding(vertical = 3.dp)) {
                         if (value.isEmpty() && placeholder != null) {
                             ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = colores.onSurfaceVariant.copy(alpha = 0.6f))) { placeholder() }
                         }
                         campo()
                     }
                     if (suffix != null) ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = colores.onSurfaceVariant)) { suffix() }
-                    if (trailingIcon != null) Box(Modifier.padding(start = 6.dp).size(32.dp), contentAlignment = Alignment.Center) { trailingIcon() }
+                    if (trailingIcon != null) Box(Modifier.padding(start = 6.dp).size(28.dp), contentAlignment = Alignment.Center) { trailingIcon() }
                 }
             }
         )

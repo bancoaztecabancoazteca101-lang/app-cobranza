@@ -613,13 +613,13 @@ fun MatrizFullFormDialog(
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (esNuevo) "Nuevo registro" else "Editar registro", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Cerrar sin guardar") }
                 }
                 Column(
                     modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                 SeccionForm("Cliente") {
                 CampoCompacto(
@@ -674,7 +674,7 @@ fun MatrizFullFormDialog(
                                 "Apertura: ${diasApertura.ifBlank { "-" }} días · Semana ${diasApertura.toIntOrNull()?.let { diasAperturaASemanas(it).toString() } ?: "-"}",
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f)
                             )
-                            TextButton(onClick = { editarApertura = !editarApertura }) { Text(if (editarApertura) "Listo" else "Editar") }
+                            TextButton(onClick = { editarApertura = !editarApertura }, modifier = Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text(if (editarApertura) "Listo" else "Editar") }
                         }
                         if (editarApertura) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             // Se guarda solo Días apertura; Sem apertura sale de ahí. Si se escribe la semana, se guarda el primer día
@@ -744,7 +744,7 @@ fun MatrizFullFormDialog(
                             GrupoReferencia("Ref 3", ref3Nombre, { ref3Nombre = it }, ref3, { ref3 = it }, ref3Relacion, { ref3Relacion = it }, true)
                             GrupoReferencia("Ref 4", ref4Nombre, { ref4Nombre = it }, ref4, { ref4 = it }, ref4Relacion, { ref4Relacion = it }, true)
                         } else {
-                            TextButton(onClick = { mostrarRef34 = true }) { Text("+ Agregar referencia 3 y 4") }
+                            TextButton(onClick = { mostrarRef34 = true }, modifier = Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+ Agregar referencia 3 y 4") }
                         }
                     }
                     AvisoNumerosRepetidos(rememberCoincidenciasNumeros(numTT, ref1, ref2, ref3, ref4, item?.id), onAbrirRegistro)
@@ -2100,26 +2100,26 @@ private fun GrupoReferencia(
     conDatosExtra: Boolean
 ) {
     if (!conDatosExtra) {
-        OutlinedTextField(
+        CampoCompacto(
             value = telefono, onValueChange = onTelefono, label = { Text(titulo) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             modifier = Modifier.fillMaxWidth()
         )
         return
     }
-    Text(titulo.replace("Ref", "Referencia"), style = MaterialTheme.typography.labelLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-    OutlinedTextField(
+    Text(titulo.replace("Ref", "Referencia"), style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+    CampoCompacto(
         value = nombre, onValueChange = onNombre, label = { Text("Nombre") }, singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words),
         modifier = Modifier.fillMaxWidth()
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        CampoCompacto(
             value = telefono, onValueChange = onTelefono, label = { Text("Teléfono") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
             modifier = Modifier.weight(1f)
         )
-        OutlinedTextField(
+        CampoCompacto(
             value = relacion, onValueChange = onRelacion, label = { Text("Relación") }, singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
             modifier = Modifier.weight(1f)
@@ -2144,7 +2144,7 @@ private fun SeccionForm(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { abierta = !abierta }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable { abierta = !abierta }, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.padding(end = 8.dp).width(4.dp).height(18.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
                 Text(titulo.uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 if (!abierta && resumen.isNotBlank()) {
@@ -2152,7 +2152,7 @@ private fun SeccionForm(
                 } else Spacer(Modifier.weight(1f))
                 Icon(if (abierta) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (abierta) "Cerrar sección" else "Abrir sección")
             }
-            if (abierta) Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = contenido)
+            if (abierta) Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = contenido)
         }
     }
 }
