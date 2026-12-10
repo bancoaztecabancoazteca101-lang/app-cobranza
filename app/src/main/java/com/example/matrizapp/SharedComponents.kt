@@ -598,6 +598,80 @@ fun MatrizFullFormDialog(
         )
     }
 
+    // Leer teléfonos y referencias de una foto de la pantalla "Contacto con ..." del banco.
+    var leyendoContactos by remember { mutableStateOf(false) }
+    var mostrarSelectorContactos by remember { mutableStateOf(false) }
+    var fotoContactosUri by remember { mutableStateOf<Uri?>(null) }
+    fun procesarFotoContactos(uri: Uri?) {
+        if (uri == null) return
+        leyendoContactos = true
+        coroutineScope.launch {
+            val d = extraerContactosDeImagen(context, uri)
+            leyendoContactos = false
+            if (d.estaVacio()) {
+                Toast.makeText(context, "No pude leer los contactos. Toma la foto de la pantalla \"Contacto con...\" bien enfocada.", Toast.LENGTH_LONG).show()
+            } else {
+                // Solo se llenan los campos vacíos: no pisa lo que ya escribiste.
+                val llenados = mutableListOf<String>()
+                d.tt1?.let { if (numTT.isBlank()) { numTT = it; llenados += "TT (1)" } }
+                d.tt2?.let { if (numTT2.isBlank()) { numTT2 = it; llenados += "TT (2)" } }
+                d.casa?.let { if (numCasa.isBlank()) { numCasa = it; llenados += "Casa" } }
+                d.referencias.forEachIndexed { i, (nom, tel) ->
+                    var puesta = false
+                    when (i) {
+                        0 -> { if (ref1.isBlank()) { ref1 = tel; puesta = true }; if (ref1Nombre.isBlank()) ref1Nombre = nom }
+                        1 -> { if (ref2.isBlank()) { ref2 = tel; puesta = true }; if (ref2Nombre.isBlank()) ref2Nombre = nom }
+                        2 -> { if (ref3.isBlank()) { ref3 = tel; puesta = true }; if (ref3Nombre.isBlank()) ref3Nombre = nom }
+                        else -> { if (ref4.isBlank()) { ref4 = tel; puesta = true }; if (ref4Nombre.isBlank()) ref4Nombre = nom }
+                    }
+                    if (puesta) llenados += "Ref ${i + 1}"
+                }
+                if (!d.nombre.isNullOrBlank() && nombre.isBlank()) { nombre = d.nombre; llenados += "Nombre" }
+                d.diasAtraso?.toIntOrNull()?.let {
+                    if (diasAtraso.isBlank()) {
+                        diasAtraso = it.toString()
+                        diasApertura = calcularDiasApertura(it).toString()
+                        if (diaPago.isBlank()) diaDePagoDesdeAtraso(it)?.let { dia -> diaPago = dia }
+                        llenados += "Días atraso"
+                    }
+                }
+                Toast.makeText(
+                    context,
+                    if (llenados.isEmpty()) "Todo lo que se leyó ya estaba llenado." else "Leído: " + llenados.joinToString(", "),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+    val contactosTakePictureLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success -> if (success) procesarFotoContactos(fotoContactosUri) }
+    val contactosPickImageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> procesarFotoContactos(uri) }
+    if (mostrarSelectorContactos) {
+        AlertDialog(
+            onDismissRequest = { mostrarSelectorContactos = false },
+            title = { Text("Leer contactos de una foto") },
+            text = { Text("Foto de la pantalla \"Contacto con...\" del banco. Móvil pasa a TT (1) y las referencias personales a Ref 1 y Ref 2, con su nombre. Solo se llenan los campos vacíos.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    mostrarSelectorContactos = false
+                    val photoFile = java.io.File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), "contactos_ocr_${System.currentTimeMillis()}.jpg")
+                    val uri = FileProvider.getUriForFile(context, "com.example.matrizapp.fileprovider", photoFile)
+                    fotoContactosUri = uri
+                    contactosTakePictureLauncher.launch(uri)
+                }) { Text("Cámara") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    mostrarSelectorContactos = false
+                    contactosPickImageLauncher.launch("image/*")
+                }) { Text("Galería") }
+            }
+        )
+    }
+
     val takePictureLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { success ->
@@ -712,7 +786,20 @@ fun MatrizFullFormDialog(
                     }
                 }
 
-                SeccionForm("Teléfonos del titular") {
+                SeccionForm("Teléfonos del titular", accion = if (mostrarCamposExtra) ({
+                    if (leyendoContactos) {
+                        CircularProgressIndicator(Modifier.size(20.dp).padding(end = 4.dp), strokeWidth = 2.dp)
+                    } else {
+                        Row(
+                            Modifier.clickable { mostrarSelectorContactos = true }.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Leer foto", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }) else null) {
                     if (mostrarCamposExtra) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             CampoCompacto(
@@ -2133,6 +2220,7 @@ private fun SeccionForm(
     titulo: String,
     resumen: String = "",
     abiertaInicial: Boolean = true,
+    accion: (@Composable () -> Unit)? = null,
     contenido: @Composable ColumnScope.() -> Unit
 ) {
     var abierta by remember { mutableStateOf(abiertaInicial) }
@@ -2150,6 +2238,7 @@ private fun SeccionForm(
                 if (!abierta && resumen.isNotBlank()) {
                     Text(resumen, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 } else Spacer(Modifier.weight(1f))
+                if (abierta && accion != null) accion()
                 Icon(if (abierta) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (abierta) "Cerrar sección" else "Abrir sección")
             }
             if (abierta) Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = contenido)
