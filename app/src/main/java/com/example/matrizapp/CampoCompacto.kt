@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -95,7 +95,8 @@ fun CampoCompacto(
                         campo()
                     }
                     if (suffix != null) ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = colores.onSurfaceVariant)) { suffix() }
-                    if (trailingIcon != null) Box(Modifier.padding(start = 6.dp).size(28.dp), contentAlignment = Alignment.Center) { trailingIcon() }
+                    // El área de íconos de la derecha se ajusta a su contenido (puede haber 2: GPS y lupa); solo se limita la altura.
+                    if (trailingIcon != null) Box(Modifier.padding(start = 6.dp).height(32.dp), contentAlignment = Alignment.CenterEnd) { trailingIcon() }
                 }
             }
         )
