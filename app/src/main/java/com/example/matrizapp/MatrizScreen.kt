@@ -140,75 +140,52 @@ fun MatrizDetailDialog(
     val context = LocalContext.current
     var showPaymentChannels by remember(item.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Text(item.nombre, modifier = Modifier.weight(1f))
-                IconButton(onClick = { showPaymentChannels = true }) { Icon(Icons.Default.Print, contentDescription = "Imprimir lugares de pago") }
-                IconButton(onClick = {
-                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(item.nombre))
-                    Toast.makeText(context, "Nombre copiado", Toast.LENGTH_SHORT).show()
-                }) { Icon(Icons.Default.ContentCopy, contentDescription = "Copiar nombre") }
-            }
+    DetalleRegistroPantalla(
+        nombre = item.nombre,
+        onDismiss = onDismiss,
+        onImprimir = { showPaymentChannels = true },
+        onCopiarNombre = {
+            clipboard.setText(androidx.compose.ui.text.AnnotatedString(item.nombre))
+            Toast.makeText(context, "Nombre copiado", Toast.LENGTH_SHORT).show()
         },
-        text = {
-            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { PortadaThumbnail(rawImageUrl = item.imagenUrl, driveHelper = driveHelper, size = 160.dp) }
-                AvisoMismaUbicacion(rememberCoincidenciasUbicacion(item.ubicacion, item.id), onAbrirRegistro)
-                AvisoNumerosRepetidos(rememberCoincidenciasNumeros(item.numTT, item.ref1, item.ref2, item.ref3, item.ref4, item.id), onAbrirRegistro)
-                Text("ID: ${item.id}", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Sem: ${item.semana}  ·  Req: ${formatearMontoMatriz(item.requisito)}", modifier = Modifier.weight(1f, fill = false))
-                    Spacer(Modifier.width(8.dp))
-                    StatusLinea(item.estado, conEtiqueta = false)
-                }
-                DiaPagoBanda(item.diaPago)
-                DetalleContactos(item)
-                item.fecha?.let { Text("Fecha: ${SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(it))}") }
-                if (!item.hora.isNullOrBlank()) Text("Hora: ${item.hora}")
-                if (!item.folioP.isNullOrBlank()) Text("CU: ${item.folioP}")
-                if (!item.ruta.isNullOrBlank()) Text("Ruta: ${item.ruta}")
-                ColoniaLabel(ubicacion = item.ubicacion, style = MaterialTheme.typography.bodyMedium)
-                if (!item.observaciones.isNullOrBlank()) {
-                    HorizontalDivider()
-                    Text("Observaciones: ${item.observaciones}")
-                }
-                if (!item.ubicacion.isNullOrBlank() && item.ubicacion != "N/A") {
-                    Spacer(Modifier.height(4.dp))
-                    ContactActionsRow(numTT = null, ubicacion = item.ubicacion)
-                }
-                Spacer(Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = { scope.launch { compartirMatrizPorWhatsApp(context, item) } },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = null, tint = Color(0xFF25D366), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Compartir por WhatsApp")
+        barraInferior = {
+            IconButton(onClick = { scope.launch { compartirMatrizPorWhatsApp(context, item) } }) {
+                Icon(Icons.Default.Share, contentDescription = "Compartir por WhatsApp", tint = Color(0xFF25D366))
+            }
+            Spacer(Modifier.weight(1f))
+            if (onRutaClick != null) {
+                Button(onClick = onRutaClick, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.height(40.dp)) {
+                    Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Ruta")
                 }
             }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onRutaClick != null) {
-                    Button(onClick = onRutaClick) {
-                        Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Ruta en Maps")
-                    }
-                }
-                if (onEditClick != null) {
-                    Button(onClick = onEditClick) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Editar")
-                    }
+            if (onEditClick != null) {
+                Button(onClick = onEditClick, contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.height(40.dp)) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Editar")
                 }
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }
-    )
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+        }
+    ) {
+        CabeceraRegistro(item, driveHelper)
+        AvisoMismaUbicacion(rememberCoincidenciasUbicacion(item.ubicacion, item.id), onAbrirRegistro)
+        AvisoNumerosRepetidos(rememberCoincidenciasNumeros(item.numTT, item.ref1, item.ref2, item.ref3, item.ref4, item.id), onAbrirRegistro)
+        DetalleContactos(item)
+        // Fecha, hora, ruta y CU en una sola línea (se parte en dos si no cabe).
+        val datos = listOfNotNull(
+            item.fecha?.let { "Fecha: " + SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(it)) },
+            item.hora?.takeIf { it.isNotBlank() }?.let { "Hora: $it" },
+            item.ruta?.takeIf { it.isNotBlank() }?.let { "Ruta: $it" },
+            item.folioP?.takeIf { it.isNotBlank() }?.let { "CU: $it" }
+        )
+        if (datos.isNotEmpty()) Text(datos.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall)
+        ColoniaLabel(ubicacion = item.ubicacion, style = MaterialTheme.typography.bodySmall, compacto = true)
+        if (!item.observaciones.isNullOrBlank()) Text("Observaciones: ${item.observaciones}", style = MaterialTheme.typography.bodySmall)
+        if (!item.ubicacion.isNullOrBlank() && item.ubicacion != "N/A") ContactActionsRow(numTT = null, ubicacion = item.ubicacion)
+    }
     if (showPaymentChannels) PaymentChannelsDialog(customerName = item.nombre, ubicacion = item.ubicacion, onDismiss = { showPaymentChannels = false })
 }
 

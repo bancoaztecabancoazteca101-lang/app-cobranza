@@ -80,12 +80,41 @@ fun FiltroItemCard(item:MatrizEntity,df:SimpleDateFormat,driveHelper:DriveHelper
 @Composable
 fun FiltroFechaDetailDialog(item:MatrizEntity,df:SimpleDateFormat,driveHelper:DriveHelper,onDismiss:()->Unit,onGuardarEstadoYHora:(id:String,nuevoEstado:String,nuevaHora:String)->Unit){
     val context=LocalContext.current; val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current; var estado by remember(item.id){mutableStateOf(item.estado)}; var estadoMenuExpanded by remember{mutableStateOf(false)}; var hora by remember(item.id){mutableStateOf(item.hora?:"")}; var showPaymentChannels by remember(item.id){mutableStateOf(false)}; val scopeCompartir=rememberCoroutineScope()
-    AlertDialog(onDismissRequest=onDismiss,title={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween,modifier=Modifier.fillMaxWidth()){Text(item.nombre,modifier=Modifier.weight(1f));IconButton(onClick={showPaymentChannels=true}){Icon(Icons.Default.Print,contentDescription="Imprimir lugares de pago")};IconButton(onClick={clipboard.setText(androidx.compose.ui.text.AnnotatedString(item.nombre));android.widget.Toast.makeText(context,"Nombre copiado",android.widget.Toast.LENGTH_SHORT).show()}){Icon(Icons.Default.ContentCopy,contentDescription="Copiar nombre")}}},text={Column(Modifier.heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){PortadaThumbnail(item.imagenUrl,driveHelper,size=140.dp)};DiaPagoBanda(item.diaPago);DetalleContactos(item);if(item.requisito.isNotBlank()||estado.isNotBlank()){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){if(item.requisito.isNotBlank())Text("Req: ${item.requisito}") else Spacer(Modifier.width(1.dp));StatusLinea(estado,conEtiqueta=false)}};item.fecha?.let{Text("Fecha: ${df.format(Date(it))}")};ColoniaLabel(item.ubicacion,style=MaterialTheme.typography.bodyMedium);if(!item.observaciones.isNullOrBlank()){Divider();Text("Observaciones: ${item.observaciones}")};if(!item.ubicacion.isNullOrBlank()&&item.ubicacion!="N/A")ContactActionsRow(numTT=null,ubicacion=item.ubicacion);Spacer(Modifier.height(4.dp));Divider();Spacer(Modifier.height(4.dp));
-        SelectorEstados(valor=estado,opciones=ESTADOS_MATRIZ){estado=it}
-        OutlinedTextField(value=hora,onValueChange={hora=it},label={Text("Hora")},readOnly=true,trailingIcon={IconButton(onClick={val cal=Calendar.getInstance();android.app.TimePickerDialog(context,{_,h,min->cal.set(Calendar.HOUR_OF_DAY,h);cal.set(Calendar.MINUTE,min);cal.set(Calendar.SECOND,0);hora=SimpleDateFormat("HH:mm:ss",Locale.getDefault()).format(cal.time)},cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE),true).show()}){Icon(Icons.Default.AccessTime,contentDescription="Elegir hora")}},modifier=Modifier.fillMaxWidth())
-        OutlinedButton(onClick={scopeCompartir.launch{compartirMatrizPorWhatsApp(context,item,estado,hora)}},modifier=Modifier.fillMaxWidth()){Icon(Icons.Default.Share,contentDescription=null,tint=Color(0xFF25D366),modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Compartir por WhatsApp")}
-    }},confirmButton={Button(onClick={onGuardarEstadoYHora(item.id,estado,hora);onDismiss()}){Text("Guardar")}},dismissButton={TextButton(onClick=onDismiss){Text("Cerrar")}})
+    DetalleRegistroPantalla(
+        nombre = item.nombre,
+        onDismiss = onDismiss,
+        onImprimir = { showPaymentChannels = true },
+        onCopiarNombre = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(item.nombre)); android.widget.Toast.makeText(context, "Nombre copiado", android.widget.Toast.LENGTH_SHORT).show() },
+        barraInferior = {
+            IconButton(onClick = { scopeCompartir.launch { compartirMatrizPorWhatsApp(context, item, estado, hora) } }) {
+                Icon(Icons.Default.Share, contentDescription = "Compartir por WhatsApp", tint = Color(0xFF25D366))
+            }
+            Spacer(Modifier.weight(1f))
+            Button(onClick = { onGuardarEstadoYHora(item.id, estado, hora); onDismiss() }, contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.height(40.dp)) { Text("Guardar") }
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+        }
+    ) {
+        CabeceraRegistro(item, driveHelper, estadoMostrado = estado)
+        DetalleContactos(item)
+        item.fecha?.let { Text("Fecha: ${df.format(Date(it))}", style = MaterialTheme.typography.bodySmall) }
+        ColoniaLabel(item.ubicacion, style = MaterialTheme.typography.bodySmall, compacto = true)
+        if (!item.observaciones.isNullOrBlank()) Text("Observaciones: ${item.observaciones}", style = MaterialTheme.typography.bodySmall)
+        if (!item.ubicacion.isNullOrBlank() && item.ubicacion != "N/A") ContactActionsRow(numTT = null, ubicacion = item.ubicacion)
+        SelectorEstados(valor = estado, opciones = ESTADOS_MATRIZ) { estado = it }
+        CampoCompacto(
+            value = hora, onValueChange = { hora = it }, label = { Text("Hora") }, readOnly = true,
+            trailingIcon = {
+                IconButton(onClick = {
+                    val cal = Calendar.getInstance()
+                    android.app.TimePickerDialog(context, { _, h, min ->
+                        cal.set(Calendar.HOUR_OF_DAY, h); cal.set(Calendar.MINUTE, min); cal.set(Calendar.SECOND, 0)
+                        hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(cal.time)
+                    }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
+                }) { Icon(Icons.Default.AccessTime, contentDescription = "Elegir hora") }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
     if(showPaymentChannels)PaymentChannelsDialog(customerName=item.nombre,ubicacion=item.ubicacion,onDismiss={showPaymentChannels=false})
 }
 

@@ -1965,16 +1965,17 @@ fun AvisoMismaUbicacion(coincidencias: List<CoincidenciaUbicacion>, onAbrir: ((S
     var abierto by remember(coincidencias) { mutableStateOf(false) }
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth().clickable { abierto = !abierto }
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 val n = coincidencias.size
                 Text(
                     if (n == 1) "Hay 1 registro más en esta ubicación" else "Hay $n registros más en esta ubicación",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
@@ -2057,15 +2058,16 @@ fun AvisoNumerosRepetidos(coincidencias: List<CoincidenciaNumero>, onAbrir: ((St
     val registros = coincidencias.map { it.id }.distinct().size
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         modifier = Modifier.fillMaxWidth().clickable { abierto = !abierto }
     ) {
-        Column(Modifier.padding(12.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (registros == 1) "Hay un número repetido en 1 registro más" else "Hay números repetidos en $registros registros más",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
