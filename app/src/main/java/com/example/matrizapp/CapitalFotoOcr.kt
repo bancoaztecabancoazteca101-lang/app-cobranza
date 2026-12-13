@@ -83,7 +83,8 @@ private suspend fun reconocerTexto(bmp: Bitmap): com.google.mlkit.vision.text.Te
 /** Monto suelto de una palabra: "$93,699", "S93,699" (el $ en rojo a veces se lee como S) o "93,699" sin el signo. */
 private val patronMontoSuelto = Regex("""^[S§\$]?\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d{1,7}(?:\.\d{1,2})?)$""")
 
-/** Montos de un renglón, palabra por palabra (posición exacta de cada cifra). El signo $ ya no es obligatorio. */
+/** Montos de un renglón, palabra por palabra (posición exacta de cada cifra). Cuenta como monto lo que lleva signo ($ o S, el $ en
+ * rojo a veces se lee como S) o comas de miles: así no se confunden las visitas, los códigos postales ni el día de pago. */
 private fun montosDeRenglon(lineas: List<com.google.mlkit.vision.text.Text.Line>): List<MontoPos> {
     val elementos = lineas.flatMap { it.elements }.filter { it.boundingBox != null }.sortedBy { it.boundingBox!!.left }
     val salida = mutableListOf<MontoPos>()
@@ -91,17 +92,29 @@ private fun montosDeRenglon(lineas: List<com.google.mlkit.vision.text.Text.Line>
     while (i < elementos.size) {
         val izq = elementos[i].boundingBox!!.left.toFloat()
         var texto = elementos[i].text.trim()
+        var conSigno = texto.firstOrNull()?.let { it == '$' || it == 'S' || it == '§' } == true
         // "$" suelto seguido de la cifra: se usa la posición del signo.
-        if ((texto == "$" || texto == "S" || texto == "§") && i + 1 < elementos.size) { i++; texto = elementos[i].text.trim() }
-        patronMontoSuelto.matchEntire(texto)?.let { m ->
-            m.groupValues[1].replace(",", "").toDoubleOrNull()?.toLong()?.let { salida.add(MontoPos(it, izq)) }
+        if ((texto == "$" || texto == "S" || texto == "§") && i + 1 < elementos.size) { i++; texto = elementos[i].text.trim(); conSigno = true }
+        val m = patronMontoSuelto.matchEntire(texto)
+        if (m != null && (conSigno || texto.contains(','))) {
+            var cifra = m.groupValues[1]
+            // El "$" rojo a veces se lee como "5": "593,699" -> 93,699 (ningún capital llega a 500 mil).
+            if (!conSigno && Regex("^5\\d{2},\\d{3}").containsMatchIn(cifra)) cifra = cifra.substring(1)
+            cifra.replace(",", "").toDoubleOrNull()?.toLong()?.let { salida.add(MontoPos(it, izq)) }
         }
         i++
     }
     return salida
 }
 
-/** De un resultado del OCR a renglones con su CU, capital y pago. */
+private fun medianaF(v: List<Float>): Float = v.sorted()[v.size / 2]
+
+/**
+ * De un resultado del OCR a renglones con su CU, capital y pago.
+ * Tabla "Detalle de pedidos": en cada renglón, DESPUÉS del status (RIESGO, PASE...) vienen dos montos con $: el primero es el
+ * CAPITAL (columna 7) y el segundo el PAGO (columna 8). Se toman los dos últimos montos del renglón; no se usan los encabezados
+ * (la descripción de arriba también dice "capital" y desacomodaba las columnas).
+ */
 private fun filasDeTexto(vt: com.google.mlkit.vision.text.Text): List<FilaCapitalFoto> {
     val lineas = vt.textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
     if (lineas.isEmpty()) return emptyList()
@@ -115,40 +128,37 @@ private fun filasDeTexto(vt: com.google.mlkit.vision.text.Text): List<FilaCapita
         if (ultimo != null && kotlin.math.abs(l.boundingBox!!.centerY() - ultimo.map { it.boundingBox!!.centerY() }.average()) <= tol) ultimo.add(l)
         else renglones.add(mutableListOf(l))
     }
-    // Tabla "Detalle de pedidos": trae las columnas "Capital" y "Pago" una junto a la otra. Se detectan por su
-    // encabezado y cada monto se asigna a la columna cuyo encabezado le queda más cerca.
-    val palabras = lineas.flatMap { it.elements }.filter { it.boundingBox != null }
-    val hCapital = palabras.filter { it.text.trim().equals("capital", ignoreCase = true) }.minByOrNull { it.boundingBox!!.top }
-    val hPago = hCapital?.let { hc ->
-        palabras.filter {
-            it.text.trim().equals("pago", ignoreCase = true) && it.boundingBox!!.left > hc.boundingBox!!.left &&
-                kotlin.math.abs(it.boundingBox!!.top - hc.boundingBox!!.top) <= hc.boundingBox!!.height() * 2
-        }.minByOrNull { it.boundingBox!!.left }
-    }
-    val modoPago = hCapital != null && hPago != null
-    val ancCap = hCapital?.boundingBox?.left?.toFloat() ?: 0f
-    val ancPago = hPago?.boundingBox?.left?.toFloat() ?: 0f
-    // Borde derecho de la columna de montos (tablas de una sola columna): el capital debe estar pegado a él.
-    val derechoMax = lineas.filter { it.text.contains('$') }.maxOfOrNull { it.boundingBox!!.right } ?: 0
-    return renglones.mapNotNull { r ->
+    class Renglon(val ord: List<com.google.mlkit.vision.text.Text.Line>, val texto: String, val cu: String?, val montos: List<MontoPos>)
+    val datos = renglones.map { r ->
         val ord = r.sortedBy { it.boundingBox!!.left }
         val texto = ord.joinToString(" ") { it.text }.replace(Regex("\\s+"), " ")
         val cu = patronCuTabla.find(texto)?.value?.let { claveCu(it.replace(" ", "")) }
-        if (modoPago) {
-            val montos = montosDeRenglon(ord)
-            if (montos.isEmpty()) return@mapNotNull null
-            val mitad = (ancPago - ancCap) / 2f
-            val capital = montos.filter { kotlin.math.abs(it.izq - ancCap) <= kotlin.math.abs(it.izq - ancPago) && kotlin.math.abs(it.izq - ancCap) <= mitad }
-                .minByOrNull { kotlin.math.abs(it.izq - ancCap) }?.valor ?: return@mapNotNull null
-            val pago = montos.filter { kotlin.math.abs(it.izq - ancPago) < kotlin.math.abs(it.izq - ancCap) && kotlin.math.abs(it.izq - ancPago) <= mitad * 1.5f }
-                .minByOrNull { kotlin.math.abs(it.izq - ancPago) }?.valor
-            FilaCapitalFoto(cu, texto, capital, pago)
-        } else {
-            val ultimaConMonto = ord.lastOrNull { patronMonto.containsMatchIn(it.text) } ?: return@mapNotNull null
-            if (derechoMax > 0 && ultimaConMonto.boundingBox!!.right < derechoMax * 0.85f) return@mapNotNull null // no se leyó la columna CAPITAL
-            val monto = patronMonto.findAll(ultimaConMonto.text).last().groupValues[1].replace(",", "").toLongOrNull() ?: return@mapNotNull null
-            FilaCapitalFoto(cu, texto, monto)
+        Renglon(ord, texto, cu, montosDeRenglon(ord))
+    }
+    val conMonto = datos.filter { it.montos.isNotEmpty() }
+    val dosColumnas = conMonto.count { it.montos.size >= 2 } >= maxOf(3, conMonto.size / 4)
+    if (dosColumnas) {
+        // Posición típica de cada columna, para decidir los renglones donde solo se leyó un monto.
+        val dobles = conMonto.filter { it.montos.size >= 2 }
+        val capX = medianaF(dobles.map { it.montos[it.montos.size - 2].izq })
+        val pagoX = medianaF(dobles.map { it.montos.last().izq })
+        return conMonto.mapNotNull { r ->
+            val n = r.montos.size
+            if (n >= 2) FilaCapitalFoto(r.cu, r.texto, r.montos[n - 2].valor, r.montos[n - 1].valor)
+            else {
+                val m = r.montos[0]
+                // Un solo monto: si queda en la columna de Capital es el capital (sin pago); si queda en Pago se descarta.
+                if (kotlin.math.abs(m.izq - capX) <= kotlin.math.abs(m.izq - pagoX)) FilaCapitalFoto(r.cu, r.texto, m.valor, null) else null
+            }
         }
+    }
+    // Tablas de una sola columna de montos (CAPITAL a la derecha): lógica de siempre.
+    val derechoMax = lineas.filter { it.text.contains('$') }.maxOfOrNull { it.boundingBox!!.right } ?: 0
+    return datos.mapNotNull { r ->
+        val ultimaConMonto = r.ord.lastOrNull { patronMonto.containsMatchIn(it.text) } ?: return@mapNotNull null
+        if (derechoMax > 0 && ultimaConMonto.boundingBox!!.right < derechoMax * 0.85f) return@mapNotNull null // no se leyó la columna CAPITAL
+        val monto = patronMonto.findAll(ultimaConMonto.text).last().groupValues[1].replace(",", "").toLongOrNull() ?: return@mapNotNull null
+        FilaCapitalFoto(r.cu, r.texto, monto)
     }
 }
 
