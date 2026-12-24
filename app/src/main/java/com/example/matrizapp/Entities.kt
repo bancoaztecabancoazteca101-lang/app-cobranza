@@ -16,7 +16,8 @@ data class MatrizEntity(
     val diasAtraso: String? = null, val diasApertura: String? = null,
     // Monto cobrado leído del ticket de cobranza (foto), 100% local -- ver FiltroFechaViewModel.registrarPagoDesdeTicket.
     val montoCobrado: Double? = null,
-    val isDirty: Boolean = false, val lastSync: Long = System.currentTimeMillis()
+    val isDirty: Boolean = false, val lastSync: Long = System.currentTimeMillis(),
+    val descuentoPendiente: Boolean = false
 )
 
 /** Registro local de cada ticket leído por OCR desde Filtro Fecha. 100% local. */

@@ -169,6 +169,12 @@ interface MatrizDao {
     fun getAllMatriz(): Flow<List<MatrizEntity>>
     @Query("SELECT * FROM matriz_table WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): MatrizEntity?
+    /** Descuento que llegó de la hoja (lo capturó otro teléfono). No toca registros con cambios sin subir ni escribe si ya es igual. */
+    @Query("UPDATE matriz_table SET descuentoPago = :pago, descuentoAhorro = :ahorro WHERE id = :id AND isDirty = 0 AND descuentoPendiente = 0 AND (descuentoPago IS NOT :pago OR descuentoAhorro IS NOT :ahorro)")
+    suspend fun actualizarDescuentoDesdeSheet(id: String, pago: String?, ahorro: String?): Int
+    /** El descuento ya se subió a la hoja: solo se baja la bandera si no cambió mientras se subía. */
+    @Query("UPDATE matriz_table SET descuentoPendiente = 0 WHERE id = :id AND descuentoPago IS :pago AND descuentoAhorro IS :ahorro")
+    suspend fun limpiarDescuentoPendiente(id: String, pago: String?, ahorro: String?): Int
     @Query("SELECT * FROM matriz_table WHERE id = :id LIMIT 1")
     fun observarPorId(id: String): Flow<MatrizEntity?>
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -201,6 +207,7 @@ interface MatrizDao {
             WHEN :ubicacion IS NULL OR TRIM(:ubicacion) = '' OR UPPER(TRIM(:ubicacion)) = 'N/A'
             THEN ubicacion ELSE :ubicacion END,
         fecha = :fecha, hora = :hora, ruta = :ruta, folioP = :folioP,
+        descuentoPendiente = CASE WHEN COALESCE(descuentoPago, '') != COALESCE(:descuentoPago, '') OR COALESCE(descuentoAhorro, '') != COALESCE(:descuentoAhorro, '') THEN 1 ELSE descuentoPendiente END,
         descuentoPago = :descuentoPago, descuentoAhorro = :descuentoAhorro,
         ref3 = :ref3, ref4 = :ref4, diaPago = :diaPago, domicilioLaboral = :domicilioLaboral,
         diasAtraso = :diasAtraso, diasApertura = :diasApertura, isDirty = 1

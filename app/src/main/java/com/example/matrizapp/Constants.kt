@@ -18,6 +18,11 @@ object Constants {
         const val NUMTT = 3; const val REF1 = 4; const val REF2 = 5; const val OBSERVACIONES = 6
         const val ESTADO = 7; const val UBICACION = 8; const val IMAGEN = 9; const val IMAGEN2 = 10; const val FECHA = 11
         const val HORA = 13; const val RUTA = 14; const val FOLIOP = 15; const val COL_ID = "M"
+    
+        // Oferta de descuento compartida entre teléfonos (solo vale el día de la fecha escrita en DESC_FECHA).
+        const val DESC_PAGO = 16
+        const val DESC_AHORRO = 17
+        const val DESC_FECHA = 18
     }
     /**
      * Columnas conocidas de la hoja Pase de Cartera.

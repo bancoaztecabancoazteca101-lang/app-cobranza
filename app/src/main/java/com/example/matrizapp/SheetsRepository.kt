@@ -28,6 +28,11 @@ class SheetsRepository(
         if (index != -1) index + 1 else -1
     }
 
+    /** El descuento del registro ya se subió a la hoja: baja la bandera (solo si no cambió mientras se subía). */
+    suspend fun marcarDescuentoSubido(item: MatrizEntity) {
+        matrizDao.limpiarDescuentoPendiente(item.id, item.descuentoPago, item.descuentoAhorro)
+    }
+
     suspend fun updateSheetCell(sheetName: String, column: String, rowIndex: Int, value: Any?) = withContext(Dispatchers.IO) {
         val range = "$sheetName!$column$rowIndex"
         val body = ValueRange().setValues(listOf(listOf(value ?: "")))
@@ -409,7 +414,11 @@ class SheetsRepository(
 
     private suspend fun refreshMatriz() {
         val dirtyIds = matrizDao.getDirtyItems().map { it.id }.toSet()
-        val idsExistentes = matrizDao.getAllMatriz().first().map { it.id }.toSet()
+        val locales = matrizDao.getAllMatriz().first()
+        val idsExistentes = locales.map { it.id }.toSet()
+        // Registros que hoy tienen descuento local: si en la hoja ya no hay (otro teléfono lo quitó), se limpia aquí también.
+        val idsConDescuentoLocal = locales.filter { !it.descuentoPago.isNullOrBlank() || !it.descuentoAhorro.isNullOrBlank() }.map { it.id }.toSet()
+        val hoyClave = java.time.LocalDate.now().toString().replace("-", "")
         val rows = fetchRows(Constants.SHEET_MATRIZ)
         val nuevos = mutableListOf<MatrizEntity>()
         for (row in rows) {
@@ -431,11 +440,17 @@ class SheetsRepository(
             val hora = cell(row, Constants.MatrizCols.HORA)
             val ruta = cell(row, Constants.MatrizCols.RUTA)
             val folioP = cell(row, Constants.MatrizCols.FOLIOP)
+            // Oferta de descuento compartida por la hoja (columnas Q, R, S): solo vale si su fecha es HOY.
+            val vigenteHoy = cell(row, Constants.MatrizCols.DESC_FECHA)?.filter { it.isDigit() } == hoyClave
+            val descPago = if (vigenteHoy) cell(row, Constants.MatrizCols.DESC_PAGO)?.trim()?.takeIf { it.isNotEmpty() } else null
+            val descAhorro = if (vigenteHoy) cell(row, Constants.MatrizCols.DESC_AHORRO)?.trim()?.takeIf { it.isNotEmpty() } else null
             if (id in idsExistentes) {
                 // UPDATE parcial -- ver el comentario en MatrizDao.actualizarDesdeSheet(): nunca
                 // toca descuentoPago/descuentoAhorro, así que no hay carrera posible con un
                 // guardado local de la oferta de descuento que ocurra mientras este pull corre.
                 matrizDao.actualizarDesdeSheet(id, nombre, semana, requisito, numTT, ref1, ref2, observaciones, estado, ubicacion, imagenUrl, imagenUrl2, fechaSerial, hora, ruta, folioP)
+                // El descuento va en una consulta aparte y condicionada (no pisa cambios locales sin subir ni escribe si ya es igual).
+                if (descPago != null || descAhorro != null || id in idsConDescuentoLocal) matrizDao.actualizarDescuentoDesdeSheet(id, descPago, descAhorro)
             } else {
                 // Registro nuevo que recién llega del Sheet (aún no existía en Room) -- no puede
                 // tener oferta local capturada todavía, descuentoPago/descuentoAhorro quedan en
@@ -443,7 +458,8 @@ class SheetsRepository(
                 nuevos.add(MatrizEntity(
                     id = id, nombre = nombre, semana = semana, requisito = requisito, numTT = numTT,
                     ref1 = ref1, ref2 = ref2, observaciones = observaciones, estado = estado, ubicacion = ubicacion,
-                    imagenUrl = imagenUrl, imagenUrl2 = imagenUrl2, fecha = fechaSerial, hora = hora, ruta = ruta, folioP = folioP
+                    imagenUrl = imagenUrl, imagenUrl2 = imagenUrl2, fecha = fechaSerial, hora = hora, ruta = ruta, folioP = folioP,
+                    descuentoPago = descPago, descuentoAhorro = descAhorro
                 ))
             }
         }

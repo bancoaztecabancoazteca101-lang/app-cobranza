@@ -8,6 +8,33 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class SyncWorker(appContext: Context, workerParams: WorkerParameters) : CoroutineWorker(appContext, workerParams) {
+
+    private var encabezadosDescuentoEscritos = false
+
+    private suspend fun escribirEncabezadosDescuento(repository: SheetsRepository) {
+        if (encabezadosDescuentoEscritos) return
+        repository.updateSheetCell(Constants.SHEET_MATRIZ, "Q", 1, "DESCUENTO PAGO")
+        repository.updateSheetCell(Constants.SHEET_MATRIZ, "R", 1, "DESCUENTO AHORRO")
+        repository.updateSheetCell(Constants.SHEET_MATRIZ, "S", 1, "DESCUENTO FECHA")
+        encabezadosDescuentoEscritos = true
+    }
+
+    /** Sube a las columnas Q, R, S de la hoja el descuento de [item] (con la fecha de hoy) si cambió en este teléfono. */
+    private suspend fun subirDescuentoSiPendiente(repository: SheetsRepository, item: MatrizEntity, fila: Int) {
+        if (!item.descuentoPendiente) return
+        val pago = item.descuentoPago.orEmpty()
+        val ahorro = item.descuentoAhorro.orEmpty()
+        val fecha = if (pago.isNotBlank() || ahorro.isNotBlank()) java.time.LocalDate.now().toString().replace("-", "") else ""
+        try {
+            escribirEncabezadosDescuento(repository)
+            repository.updateSheetCell(Constants.SHEET_MATRIZ, "Q", fila, pago)
+            repository.updateSheetCell(Constants.SHEET_MATRIZ, "R", fila, ahorro)
+            repository.updateSheetCell(Constants.SHEET_MATRIZ, "S", fila, fecha)
+            repository.marcarDescuentoSubido(item)
+        } catch (e: Exception) {
+            // Si falla, la bandera sigue prendida y se reintenta en la próxima sincronización.
+        }
+    }
     private val container = (appContext as MainApplication).container
     private val repository = container.repository
     private val driveHelper = container.driveHelper
@@ -49,8 +76,18 @@ class SyncWorker(appContext: Context, workerParams: WorkerParameters) : Coroutin
                 repository.updateSheetCell(Constants.SHEET_MATRIZ, "N", idx, item.hora)
                 repository.updateSheetCell(Constants.SHEET_MATRIZ, "O", idx, item.ruta)
                 repository.updateSheetCell(Constants.SHEET_MATRIZ, "P", idx, item.folioP)
+                subirDescuentoSiPendiente(repository, item, idx)
             } else {
-                repository.appendRow(Constants.SHEET_MATRIZ, listOf(item.nombre, item.semana, item.requisito, item.numTT, item.ref1, item.ref2, item.observaciones, item.estado, item.ubicacion, remoteImg, remoteImg2 ?: "", DateUtils.toSheetsSerial(item.fecha), item.id, item.hora, item.ruta, item.folioP))
+                // Fila nueva: si trae descuento, va en las mismas escrituras (columnas Q, R, S).
+                val descNuevo: List<Any?> = if (item.descuentoPendiente) {
+                    val pago = item.descuentoPago.orEmpty()
+                    val ahorro = item.descuentoAhorro.orEmpty()
+                    listOf(pago, ahorro, if (pago.isNotBlank() || ahorro.isNotBlank()) java.time.LocalDate.now().toString().replace("-", "") else "")
+                } else emptyList()
+                repository.appendRow(Constants.SHEET_MATRIZ, listOf<Any?>(item.nombre, item.semana, item.requisito, item.numTT, item.ref1, item.ref2, item.observaciones, item.estado, item.ubicacion, remoteImg, remoteImg2 ?: "", DateUtils.toSheetsSerial(item.fecha), item.id, item.hora, item.ruta, item.folioP) + descNuevo)
+                if (item.descuentoPendiente) {
+                    try { escribirEncabezadosDescuento(repository); repository.marcarDescuentoSubido(item) } catch (e: Exception) { /* se reintenta */ }
+                }
             }
             // La foto tomada sin red (content://) ya está guardada en el teléfono: se re-asocia a su
             // dirección nueva de Drive para que siga viéndose sin internet sin volver a descargarla.

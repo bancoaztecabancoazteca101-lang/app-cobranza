@@ -254,7 +254,8 @@ class MatrizViewModel(
             ref3 = ref3?.takeIf { it.isNotBlank() }, ref4 = ref4?.takeIf { it.isNotBlank() },
             diaPago = diaPago?.takeIf { it.isNotBlank() }, domicilioLaboral = domicilioLaboral?.takeIf { it.isNotBlank() },
             diasAtraso = diasAtraso?.takeIf { it.isNotBlank() }, diasApertura = diasApertura?.takeIf { it.isNotBlank() },
-            isDirty = true
+            isDirty = true,
+            descuentoPendiente = !descuentoPago.isNullOrBlank() || !descuentoAhorro.isNullOrBlank()
         )
         viewModelScope.launch {
             matrizDao.insertOne(nuevo)
