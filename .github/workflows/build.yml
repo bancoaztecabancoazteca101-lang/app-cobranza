@@ -9,6 +9,7 @@ on:
       - 'claude/**'
       - 'Backup'
       - 'Semana-6'
+      - 'Antogravity'
   pull_request:
     branches: [ main ]
   workflow_dispatch:
