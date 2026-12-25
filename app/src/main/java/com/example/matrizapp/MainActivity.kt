@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
                                 runCatching { container.backupManager.createBackup("antes_sync", uploadDrive = false) } // a Drive lo sube el respaldo periódico
                             }
                             container.repository.refreshAll()
+                            ContactosGoogleSync.dispararAutomaticoSiAplica(this@MainActivity)
                         } catch (e: Exception) {
                             val detalle = e.message.orEmpty()
                             val sinRed = listOf("Unable to resolve host", "No address associated", "timeout", "timed out", "Failed to connect", "Network is unreachable", "UnknownHost")
@@ -429,6 +430,7 @@ class MainActivity : ComponentActivity() {
                             composable(Screen.ExportarMatriz.route) { ExportarMatrizScreen(matrizVm) }
                             composable(Screen.Backup.route) { BackupScreen(container.backupManager) }
                             composable(Screen.Informacion.route) { InformacionScreen(container.database.informacionDao(), searchQuery) }
+                            composable(Screen.ContactosGoogle.route) { ContactosGoogleScreen(matrizVm) }
                         }
                         }
                     }
@@ -447,6 +449,7 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
     object Control : Screen("control", "Control", Icons.Default.BarChart)
     object Ubi : Screen("ubi", "Ubi", Icons.Default.Map)
     object Mapa : Screen("mapa", "Mapa", Icons.Default.Map)
+    object ContactosGoogle : Screen("contactos_google", "Contactos Google", Icons.Default.Contacts)
     object Sem6 : Screen("sem6", "Semana 6", Icons.Default.Visibility)
     object Sms : Screen("sms", "SMS", Icons.Default.Send)
     object SmsStatus : Screen("sms_status", "SMS por Status APP", Icons.Default.Sms)
@@ -472,7 +475,7 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
  * en cuál hoja/pantalla estás (Matriz, Filtro Fecha, Pase, etc.), cosa que antes no se mostraba. */
 fun screenTitleFor(route: String): String = listOf(
     Screen.Matriz, Screen.PaseCartera, Screen.Solicitud, Screen.FiltroFecha, Screen.FiltroSemanal, Screen.Filtrar,
-    Screen.Control, Screen.Ubi, Screen.Mapa, Screen.Sem6, Screen.Sms, Screen.SmsStatus, Screen.Llamadas, Screen.BloquesLlamada, Screen.SeguimientoPorDia,
+    Screen.Control, Screen.Ubi, Screen.Mapa, Screen.ContactosGoogle, Screen.Sem6, Screen.Sms, Screen.SmsStatus, Screen.Llamadas, Screen.BloquesLlamada, Screen.SeguimientoPorDia,
     Screen.PlantillasSms, Screen.RutaIA, Screen.Diagnostico, Screen.ExportarMatriz, Screen.Backup, Screen.Informacion, Screen.Penalizacion,
     Screen.Comision, Screen.Avance, Screen.BolsaGerencia
 ).find { it.route == route }?.title ?: ""

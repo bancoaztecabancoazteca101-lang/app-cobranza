@@ -29,7 +29,8 @@ class MatrizViewModel(
     private val workManager: WorkManager,
     val driveHelper: DriveHelper,
     private val notificacionesHelper: NotificacionesHelper,
-    private val visitaMapaDao: VisitaMapaDao
+    private val visitaMapaDao: VisitaMapaDao,
+    private val appContext: Context
 ) : ViewModel() {
     private val _avisoCartucho = kotlinx.coroutines.flow.MutableSharedFlow<AvisoCartucho>(extraBufferCapacity = 4)
     val avisoCartucho: kotlinx.coroutines.flow.SharedFlow<AvisoCartucho> = _avisoCartucho
@@ -179,6 +180,7 @@ class MatrizViewModel(
             }
             try { repository.copiarPlanesDesdeMatriz() } catch (e: Exception) { /* se reintenta en el próximo refresh */ }
             triggerSync()
+            ContactosGoogleSync.dispararAutomaticoSiAplica(appContext)
         }
     }
 
@@ -224,6 +226,7 @@ class MatrizViewModel(
             }
             try { repository.copiarPlanesDesdeMatriz() } catch (e: Exception) { /* se reintenta en el próximo refresh */ }
             triggerSync()
+            ContactosGoogleSync.dispararAutomaticoSiAplica(appContext)
             onResult(true, null)
         }
     }
@@ -267,6 +270,7 @@ class MatrizViewModel(
             }
             try { repository.copiarPlanesDesdeMatriz() } catch (e: Exception) { /* se reintenta en el próximo refresh */ }
             triggerSync()
+            ContactosGoogleSync.dispararAutomaticoSiAplica(appContext)
             onCreado(nuevo)
         }
     }

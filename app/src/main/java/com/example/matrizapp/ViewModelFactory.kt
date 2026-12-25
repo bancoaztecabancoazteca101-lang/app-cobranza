@@ -7,7 +7,7 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
             modelClass.isAssignableFrom(MatrizViewModel::class.java) ->
-                MatrizViewModel(container.repository, container.database.matrizDao(), container.workManager, container.driveHelper, container.notificacionesHelper, container.database.visitaMapaDao()) as T
+                MatrizViewModel(container.repository, container.database.matrizDao(), container.workManager, container.driveHelper, container.notificacionesHelper, container.database.visitaMapaDao(), container.context) as T
             modelClass.isAssignableFrom(PaseCarteraViewModel::class.java) ->
                 PaseCarteraViewModel(container.database.paseDao(), container.database.matrizDao(), container.driveHelper) as T
             modelClass.isAssignableFrom(SolicitudViewModel::class.java) ->
@@ -17,7 +17,7 @@ class ViewModelFactory(private val container: AppContainer) : ViewModelProvider.
             modelClass.isAssignableFrom(FiltroSemanalViewModel::class.java) ->
                 FiltroSemanalViewModel(container.database.matrizDao(), container.driveHelper) as T
             modelClass.isAssignableFrom(FiltrarViewModel::class.java) ->
-                FiltrarViewModel(container.database.matrizDao(), container.workManager, container.driveHelper, container.repository, container.database.contactoExtraDao(), container.database.solicitudDao()) as T
+                FiltrarViewModel(container.database.matrizDao(), container.workManager, container.driveHelper, container.repository, container.database.contactoExtraDao(), container.database.solicitudDao(), container.context) as T
             modelClass.isAssignableFrom(ControlViewModel::class.java) ->
                 ControlViewModel(container.database.controlDao(), container.database.matrizDao()) as T
             modelClass.isAssignableFrom(Sem6ViewModel::class.java) ->

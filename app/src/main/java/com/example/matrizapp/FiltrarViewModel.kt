@@ -111,7 +111,8 @@ class FiltrarViewModel(
     val driveHelper: DriveHelper,
     private val repository: SheetsRepository,
     private val contactoExtraDao: ContactoExtraDao,
-    private val solicitudDao: SolicitudDao
+    private val solicitudDao: SolicitudDao,
+    private val appContext: android.content.Context
 ) : ViewModel() {
 
     private fun inicioDeHoy(): Long = java.time.LocalDate.now()
@@ -285,6 +286,7 @@ class FiltrarViewModel(
                 diasAtraso?.takeIf { it.isNotBlank() }, diasApertura?.takeIf { it.isNotBlank() }
             )
             triggerSync()
+            ContactosGoogleSync.dispararAutomaticoSiAplica(appContext)
             onResult(true, null)
         }
     }

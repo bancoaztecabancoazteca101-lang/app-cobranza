@@ -59,6 +59,9 @@ interface RegistroContactosDao {
     @Query("SELECT * FROM registro_contactos_table WHERE id = :id")
     suspend fun obtener(id: String): RegistroContactosEntity?
 
+    @Query("SELECT * FROM registro_contactos_table")
+    suspend fun obtenerTodos(): List<RegistroContactosEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardar(e: RegistroContactosEntity)
 
