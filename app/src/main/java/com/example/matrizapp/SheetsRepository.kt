@@ -235,6 +235,7 @@ class SheetsRepository(
     }
 
     suspend fun getDirtyMatrizItems() = matrizDao.getDirtyItems()
+    suspend fun getMatrizConDescuentoPendiente() = matrizDao.getConDescuentoPendiente()
     suspend fun markMatrizAsClean(item: MatrizEntity, remoteImg: String?, remoteImg2: String?) =
         matrizDao.markAsClean(
             id = item.id, remoteImg = remoteImg, remoteImg2 = remoteImg2,
@@ -418,7 +419,7 @@ class SheetsRepository(
         val idsExistentes = locales.map { it.id }.toSet()
         // Registros que hoy tienen descuento local: si en la hoja ya no hay (otro teléfono lo quitó), se limpia aquí también.
         val idsConDescuentoLocal = locales.filter { !it.descuentoPago.isNullOrBlank() || !it.descuentoAhorro.isNullOrBlank() }.map { it.id }.toSet()
-        val hoyClave = java.time.LocalDate.now().toString().replace("-", "")
+        val hoyClave = DateUtils.hoyClaveYyyyMmDd()
         val rows = fetchRows(Constants.SHEET_MATRIZ)
         val nuevos = mutableListOf<MatrizEntity>()
         for (row in rows) {

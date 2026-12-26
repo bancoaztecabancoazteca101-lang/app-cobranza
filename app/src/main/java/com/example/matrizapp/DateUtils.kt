@@ -30,4 +30,8 @@ object DateUtils {
         }
         return null
     }
+
+    /** Fecha local de hoy en formato yyyyMMdd (compatible con minSdk 24, sin java.time). */
+    fun hoyClaveYyyyMmDd(): String =
+        java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
 }

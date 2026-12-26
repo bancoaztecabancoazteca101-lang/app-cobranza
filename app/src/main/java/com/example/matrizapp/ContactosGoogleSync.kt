@@ -384,7 +384,6 @@ object ContactosGoogleSync {
         var sinTelefono = 0
         var errores = 0
         var primerError: String? = null
-        var clientesRevisados = 0
         var cancelado = false
 
         try {
@@ -400,7 +399,7 @@ object ContactosGoogleSync {
                 todosMatriz
             }
 
-            clientesRevisados = objetivos.size
+            val clientesRevisados = objetivos.size
             _estado.value = _estado.value.copy(total = objetivos.size, procesados = 0)
             onProgreso?.invoke(0, objetivos.size, 0, 0)
 

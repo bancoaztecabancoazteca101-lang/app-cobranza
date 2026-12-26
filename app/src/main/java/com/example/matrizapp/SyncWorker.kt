@@ -19,20 +19,23 @@ class SyncWorker(appContext: Context, workerParams: WorkerParameters) : Coroutin
         encabezadosDescuentoEscritos = true
     }
 
-    /** Sube a las columnas Q, R, S de la hoja el descuento de [item] (con la fecha de hoy) si cambió en este teléfono. */
-    private suspend fun subirDescuentoSiPendiente(repository: SheetsRepository, item: MatrizEntity, fila: Int) {
-        if (!item.descuentoPendiente) return
+    /** Sube a las columnas Q, R, S de la hoja el descuento de [item] (con la fecha de hoy) si cambió en este teléfono.
+     *  Devuelve true si no había nada pendiente o se subió bien; false si falló (para programar reintento). */
+    private suspend fun subirDescuentoSiPendiente(repository: SheetsRepository, item: MatrizEntity, fila: Int): Boolean {
+        if (!item.descuentoPendiente) return true
         val pago = item.descuentoPago.orEmpty()
         val ahorro = item.descuentoAhorro.orEmpty()
-        val fecha = if (pago.isNotBlank() || ahorro.isNotBlank()) java.time.LocalDate.now().toString().replace("-", "") else ""
-        try {
+        val fecha = if (pago.isNotBlank() || ahorro.isNotBlank()) DateUtils.hoyClaveYyyyMmDd() else ""
+        return try {
             escribirEncabezadosDescuento(repository)
             repository.updateSheetCell(Constants.SHEET_MATRIZ, "Q", fila, pago)
             repository.updateSheetCell(Constants.SHEET_MATRIZ, "R", fila, ahorro)
             repository.updateSheetCell(Constants.SHEET_MATRIZ, "S", fila, fecha)
             repository.marcarDescuentoSubido(item)
+            true
         } catch (e: Exception) {
-            // Si falla, la bandera sigue prendida y se reintenta en la próxima sincronización.
+            // Si falla, la bandera sigue prendida y SyncWorker devuelve Result.retry() para reintentar.
+            false
         }
     }
     private val container = (appContext as MainApplication).container
@@ -41,7 +44,7 @@ class SyncWorker(appContext: Context, workerParams: WorkerParameters) : Coroutin
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
-            syncMatriz()
+            val descuentosOk = syncMatriz()
             syncPase()
             syncRutaIA()
             syncSolicitud()
@@ -49,12 +52,15 @@ class SyncWorker(appContext: Context, workerParams: WorkerParameters) : Coroutin
             // Con red disponible, aprovecha este ciclo para completar las fotos que todavía
             // no estén guardadas de forma persistente en el teléfono.
             ClientImageSyncWorker.enqueue(applicationContext)
-            Result.success()
+            if (descuentosOk) Result.success() else Result.retry()
         } catch (e: Exception) { Result.retry() }
     }
 
-    private suspend fun syncMatriz() {
+    private suspend fun syncMatriz(): Boolean {
+        var todosDescuentosOk = true
+        val idsProcesados = HashSet<String>()
         repository.getDirtyMatrizItems().forEach { item ->
+            idsProcesados.add(item.id)
             var remoteImg = item.imagenUrl
             if (item.imagenUrl?.startsWith("content://") == true) remoteImg = driveHelper.uploadFile(Uri.parse(item.imagenUrl!!), Constants.FOLDER_IMAGES, "image/jpeg")
             var remoteImg2 = item.imagenUrl2
@@ -76,17 +82,22 @@ class SyncWorker(appContext: Context, workerParams: WorkerParameters) : Coroutin
                 repository.updateSheetCell(Constants.SHEET_MATRIZ, "N", idx, item.hora)
                 repository.updateSheetCell(Constants.SHEET_MATRIZ, "O", idx, item.ruta)
                 repository.updateSheetCell(Constants.SHEET_MATRIZ, "P", idx, item.folioP)
-                subirDescuentoSiPendiente(repository, item, idx)
+                if (!subirDescuentoSiPendiente(repository, item, idx)) todosDescuentosOk = false
             } else {
                 // Fila nueva: si trae descuento, va en las mismas escrituras (columnas Q, R, S).
                 val descNuevo: List<Any?> = if (item.descuentoPendiente) {
                     val pago = item.descuentoPago.orEmpty()
                     val ahorro = item.descuentoAhorro.orEmpty()
-                    listOf(pago, ahorro, if (pago.isNotBlank() || ahorro.isNotBlank()) java.time.LocalDate.now().toString().replace("-", "") else "")
+                    listOf(pago, ahorro, if (pago.isNotBlank() || ahorro.isNotBlank()) DateUtils.hoyClaveYyyyMmDd() else "")
                 } else emptyList()
                 repository.appendRow(Constants.SHEET_MATRIZ, listOf<Any?>(item.nombre, item.semana, item.requisito, item.numTT, item.ref1, item.ref2, item.observaciones, item.estado, item.ubicacion, remoteImg, remoteImg2 ?: "", DateUtils.toSheetsSerial(item.fecha), item.id, item.hora, item.ruta, item.folioP) + descNuevo)
                 if (item.descuentoPendiente) {
-                    try { escribirEncabezadosDescuento(repository); repository.marcarDescuentoSubido(item) } catch (e: Exception) { /* se reintenta */ }
+                    try {
+                        escribirEncabezadosDescuento(repository)
+                        repository.marcarDescuentoSubido(item)
+                    } catch (e: Exception) {
+                        todosDescuentosOk = false
+                    }
                 }
             }
             // La foto tomada sin red (content://) ya está guardada en el teléfono: se re-asocia a su
@@ -95,6 +106,15 @@ class SyncWorker(appContext: Context, workerParams: WorkerParameters) : Coroutin
             container.clientImageStore.adopt(item.imagenUrl2, remoteImg2, driveHelper)
             repository.markMatrizAsClean(item, remoteImg, remoteImg2)
         }
+        // Reintento de descuentos que fallaron en un ciclo anterior (su isDirty ya quedó en 0, pero descuentoPendiente = 1).
+        repository.getMatrizConDescuentoPendiente().forEach { item ->
+            if (item.id in idsProcesados) return@forEach
+            val idx = repository.findRowIndexById(Constants.SHEET_MATRIZ, item.id, Constants.MatrizCols.COL_ID)
+            if (idx != -1) {
+                if (!subirDescuentoSiPendiente(repository, item, idx)) todosDescuentosOk = false
+            }
+        }
+        return todosDescuentosOk
     }
 
     private suspend fun syncFiltroFecha() {

@@ -247,7 +247,7 @@ interface MatrizDao {
     suspend fun updateFolioP(id: String, folioP: String)
     @Query("SELECT * FROM matriz_table WHERE (folioP IS NULL OR folioP = '') AND (imagenUrl IS NOT NULL AND imagenUrl != '' OR imagenUrl2 IS NOT NULL AND imagenUrl2 != '')")
     suspend fun getSinCuConFoto(): List<MatrizEntity>
-    @Query("UPDATE matriz_table SET descuentoPago = NULL, descuentoAhorro = NULL WHERE (descuentoPago IS NOT NULL AND descuentoPago != '') OR (descuentoAhorro IS NOT NULL AND descuentoAhorro != '')")
+    @Query("UPDATE matriz_table SET descuentoPago = NULL, descuentoAhorro = NULL, descuentoPendiente = 0 WHERE (descuentoPago IS NOT NULL AND descuentoPago != '') OR (descuentoAhorro IS NOT NULL AND descuentoAhorro != '') OR descuentoPendiente = 1")
     suspend fun limpiarDescuentosVencidos(): Int
     @Query("UPDATE matriz_table SET imagenUrl = :uri, isDirty = 1 WHERE id = :id")
     suspend fun updateImagenLocal(id: String, uri: String)
@@ -255,6 +255,8 @@ interface MatrizDao {
     suspend fun updateImagen2Local(id: String, uri: String)
     @Query("SELECT * FROM matriz_table WHERE isDirty = 1")
     suspend fun getDirtyItems(): List<MatrizEntity>
+    @Query("SELECT * FROM matriz_table WHERE descuentoPendiente = 1")
+    suspend fun getConDescuentoPendiente(): List<MatrizEntity>
     // Solo limpia el registro si todos los campos siguen siendo los mismos que se subieron.
     // Si el usuario editó mientras corría el push, la condición falla y el registro sigue dirty.
     @Query("""UPDATE matriz_table SET isDirty = 0, imagenUrl = :remoteImg, imagenUrl2 = :remoteImg2, lastSync = :syncTime
