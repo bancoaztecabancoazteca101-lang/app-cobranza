@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -29,8 +30,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -371,7 +376,73 @@ fun ContactosGoogleScreen(matrizViewModel: MatrizViewModel) {
                 }
             }
 
-            // 4. Último resultado o error
+            // 4. Probar 1 cliente (diagnóstico exacto de Tt1, Tt2, Casa y Ref1..Ref4)
+            val scopePrueba = rememberCoroutineScope()
+            var filtroPrueba by remember { mutableStateOf("") }
+            var probandoCliente by remember { mutableStateOf(false) }
+            var resultadoPrueba by remember { mutableStateOf<String?>(null) }
+            val coincidenciasPrueba = remember(todos, filtroPrueba) {
+                val q = normalizarBusqueda(filtroPrueba.trim())
+                if (q.length < 2) emptyList()
+                else todos.filter {
+                    normalizarBusqueda(it.nombre).contains(q) || it.id.equals(q, ignoreCase = true)
+                }.sortedByDescending { it.fecha ?: 0L }.take(5)
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = ClayNeutralContainer)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Probar 1 cliente (Tt1, Tt2, Casa, Ref1–Ref4)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Escribe parte del nombre o el ID del cliente para sincronizar solo ese registro y ver exactamente qué pasó con cada número.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = filtroPrueba,
+                        onValueChange = { filtroPrueba = it },
+                        label = { Text("Nombre o ID (ej. PRUEBA o 0b5f9e23)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    coincidenciasPrueba.forEach { cliente ->
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !estado.enCurso && !probandoCliente && permisosOk && cuentaGoogle != null,
+                            onClick = {
+                                probandoCliente = true
+                                scopePrueba.launch {
+                                    resultadoPrueba = ContactosGoogleSync.probarCliente(context, cliente.id)
+                                    probandoCliente = false
+                                }
+                            }
+                        ) {
+                            Text("Probar: ${cliente.nombre} (${cliente.id})")
+                        }
+                    }
+                    if (probandoCliente) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+
+            resultadoPrueba?.let { detalle ->
+                AlertDialog(
+                    onDismissRequest = { resultadoPrueba = null },
+                    title = { Text("Resultado por número") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(detalle, style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { resultadoPrueba = null }) { Text("Cerrar") }
+                    }
+                )
+            }
+
+            // 5. Último resultado o error
             estado.ultimoError?.let { err ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),

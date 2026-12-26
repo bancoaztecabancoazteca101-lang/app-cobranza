@@ -393,11 +393,12 @@ object ContactosGoogleSync {
 
             val hoyInicio = inicioDelDia()
             val hoyFin = hoyInicio + 24L * 60 * 60 * 1000L
-            val objetivos = if (soloHoy) {
+            // Más recientes primero: si dos registros comparten número, siempre gana el más actual.
+            val objetivos = (if (soloHoy) {
                 todosMatriz.filter { val f = it.fecha; f != null && f >= hoyInicio && f < hoyFin }
             } else {
                 todosMatriz
-            }
+            }).sortedByDescending { it.fecha ?: 0L }
 
             val clientesRevisados = objetivos.size
             _estado.value = _estado.value.copy(total = objetivos.size, procesados = 0)
@@ -597,9 +598,95 @@ object ContactosGoogleSync {
         return salida
     }
 
-    /** Devuelve Pair(telefonoLimpio, clave10Digitos) o null si no es un teléfono válido (mín. 7 dígitos). */
+    /**
+     * Prueba inmediata y diagnóstico línea por línea para UN solo cliente (por ID).
+     * Sincroniza sus 7 slots (Tt1, Tt2, Casa, Ref1..Ref4) en la cuenta general de Google y
+     * devuelve exactamente qué había guardado en este teléfono y qué ocurrió con cada número.
+     */
+    suspend fun probarCliente(context: Context, clienteId: String): String = withContext(Dispatchers.IO) {
+        val appCtx = context.applicationContext
+        if (!tienePermisos(appCtx)) return@withContext "Falta permiso de Contactos."
+        val cuenta = detectarCuentaGoogle(appCtx) ?: return@withContext "No se encontró cuenta de Google activa."
+        syncMutex.withLock {
+            val container = (appCtx as MainApplication).container
+            val item = container.database.matrizDao().getById(clienteId.trim())
+                ?: return@withContext "No existe ningún cliente con ID '$clienteId'."
+            val extra = container.database.registroContactosDao().obtener(item.id)
+            val resolver = appCtx.contentResolver
+            val myContactsGroupId = buscarGrupoMyContacts(resolver, cuenta)
+            val indice = construirIndiceContactosGoogle(resolver, cuenta, myContactsGroupId)
+
+            val sb = StringBuilder()
+            sb.appendLine("Cliente: ${item.nombre.trim().uppercase()} (ID: ${item.id})")
+            sb.appendLine("Cuenta Google: ${cuenta.email}")
+            sb.appendLine("Registro local TT2/Casa: ${if (extra != null) "SÍ existe" else "NO existe en este teléfono"}")
+            sb.appendLine()
+
+            val nombreCliente = item.nombre.trim().uppercase()
+            data class SlotPrueba(val slot: String, val prefijo: String, val raw: String?, val phoneType: Int, val refNom: String = "", val refRel: String = "")
+            val slots = listOf(
+                SlotPrueba("TT1", "Tt1", item.numTT, Phone.TYPE_MOBILE),
+                SlotPrueba("TT2", "Tt2", extra?.numTT2, Phone.TYPE_MOBILE),
+                SlotPrueba("CASA", "Casa", extra?.numCasa, Phone.TYPE_HOME),
+                SlotPrueba("REF1", "Ref1", item.ref1, Phone.TYPE_MOBILE, extra?.ref1Nombre.orEmpty(), extra?.ref1Relacion.orEmpty()),
+                SlotPrueba("REF2", "Ref2", item.ref2, Phone.TYPE_MOBILE, extra?.ref2Nombre.orEmpty(), extra?.ref2Relacion.orEmpty()),
+                SlotPrueba("REF3", "Ref3", item.ref3, Phone.TYPE_MOBILE, extra?.ref3Nombre.orEmpty(), extra?.ref3Relacion.orEmpty()),
+                SlotPrueba("REF4", "Ref4", item.ref4, Phone.TYPE_MOBILE, extra?.ref4Nombre.orEmpty(), extra?.ref4Relacion.orEmpty())
+            )
+
+            val vistos = mutableSetOf<String>()
+            for (s in slots) {
+                val rawLimpio = s.raw?.trim().orEmpty()
+                if (rawLimpio.isBlank()) {
+                    sb.appendLine("• ${s.prefijo}: vacío")
+                    continue
+                }
+                val norm = normalizarTelefonoContacto(rawLimpio)
+                if (norm == null) {
+                    sb.appendLine("• ${s.prefijo} ($rawLimpio): inválido (< 7 dígitos)")
+                    continue
+                }
+                if (!vistos.add(norm.second)) {
+                    sb.appendLine("• ${s.prefijo} (${norm.first}): omitido (número repetido en este mismo cliente)")
+                    continue
+                }
+                val nota = buildString {
+                    append(PREFIJO_TAG).append(item.id).append(':').append(s.slot)
+                    val infoRef = listOf(s.refNom.trim(), s.refRel.trim().takeIf { it.isNotEmpty() }?.let { "($it)" })
+                        .filter { !it.isNullOrBlank() }.joinToString(" ")
+                    if (infoRef.isNotBlank()) append(" | ").append(infoRef)
+                    val cu = item.folioP?.trim().orEmpty()
+                    if (cu.isNotBlank()) append(" | CU: ").append(cu)
+                }
+                val cand = CandidatoContacto(
+                    matrizId = item.id, slot = s.slot, prefijo = s.prefijo,
+                    nombreMostrar = "${s.prefijo}/$nombreCliente",
+                    telLimpio = norm.first, clave10 = norm.second, phoneType = s.phoneType, nota = nota
+                )
+                val existente = indice.porTag[cand.tagKey] ?: indice.porTel[cand.clave10]
+                if (existente != null) {
+                    val err = actualizarContacto(resolver, existente, cand, myContactsGroupId)
+                    if (err == null) sb.appendLine("• ${cand.nombreMostrar} (${cand.telLimpio}): ACTUALIZADO (antes: '${existente.displayName.ifBlank { "sin nombre" }}')")
+                    else sb.appendLine("• ${cand.nombreMostrar} (${cand.telLimpio}): ERROR al actualizar -> $err")
+                } else {
+                    val (rawId, err) = crearContacto(resolver, cuenta, myContactsGroupId, cand)
+                    if (rawId != null) sb.appendLine("• ${cand.nombreMostrar} (${cand.telLimpio}): CREADO")
+                    else sb.appendLine("• ${cand.nombreMostrar} (${cand.telLimpio}): ERROR al crear -> $err")
+                }
+            }
+            sb.toString().trim()
+        }
+    }
+
+    /**
+     * Extrae un teléfono válido del texto (soporta guiones, espacios, +52/521 o varios números
+     * separados por barra/coma/salto tomando el primero válido de 7+ dígitos).
+     */
     internal fun normalizarTelefonoContacto(raw: String?): Pair<String, String>? {
-        val d = raw.orEmpty().filter { it.isDigit() }
+        val texto = raw.orEmpty().trim()
+        if (texto.isBlank()) return null
+        val candidatos = Regex("[+0-9][0-9\\s().-]{6,}").findAll(texto).map { it.value.filter { c -> c.isDigit() } }.toList()
+        val d = candidatos.firstOrNull { it.length >= 7 } ?: texto.filter { it.isDigit() }
         if (d.length < 7) return null
         val clave10 = when {
             d.length == 12 && d.startsWith("52") -> d.substring(2)
@@ -753,11 +840,13 @@ object ContactosGoogleSync {
                     .withValue(RawContacts.ACCOUNT_TYPE, cuenta.accountType)
                     .build()
             )
+            // Solo GIVEN_NAME (sin pasar DISPLAY_NAME a la vez): Android ContactsProvider y
+            // Google Contacts Sync generan DISPLAY_NAME automáticamente desde GIVEN_NAME y nunca
+            // queda el contacto en "Sin nombre".
             ops.add(
                 ContentProviderOperation.newInsert(Data.CONTENT_URI)
                     .withValueBackReference(Data.RAW_CONTACT_ID, 0)
                     .withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
-                    .withValue(StructuredName.DISPLAY_NAME, cand.nombreMostrar)
                     .withValue(StructuredName.GIVEN_NAME, cand.nombreMostrar)
                     .build()
             )
@@ -805,10 +894,11 @@ object ContactosGoogleSync {
                 ops.add(
                     ContentProviderOperation.newUpdate(Data.CONTENT_URI)
                         .withSelection("${Data._ID} = ?", arrayOf(existente.nameDataId.toString()))
-                        .withValue(StructuredName.DISPLAY_NAME, cand.nombreMostrar)
                         .withValue(StructuredName.GIVEN_NAME, cand.nombreMostrar)
-                        .withValue(StructuredName.FAMILY_NAME, "")
-                        .withValue(StructuredName.MIDDLE_NAME, "")
+                        .withValue(StructuredName.FAMILY_NAME, null)
+                        .withValue(StructuredName.MIDDLE_NAME, null)
+                        .withValue(StructuredName.PREFIX, null)
+                        .withValue(StructuredName.SUFFIX, null)
                         .build()
                 )
             } else {
@@ -816,7 +906,6 @@ object ContactosGoogleSync {
                     ContentProviderOperation.newInsert(Data.CONTENT_URI)
                         .withValue(Data.RAW_CONTACT_ID, existente.rawContactId)
                         .withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE)
-                        .withValue(StructuredName.DISPLAY_NAME, cand.nombreMostrar)
                         .withValue(StructuredName.GIVEN_NAME, cand.nombreMostrar)
                         .build()
                 )

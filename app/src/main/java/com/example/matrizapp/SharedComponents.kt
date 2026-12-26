@@ -1031,10 +1031,11 @@ fun MatrizFullFormDialog(
                     Button(
                         onClick = {
                     onSave(idEditable, nombre, semana, requisito, numTT, ref1, ref2, observaciones, estado, ubicacion, fechaMillis, hora, ruta, folioP, descuentoPago, descuentoAhorro, ref3, ref4, diaPago, domicilioLaboral, diasAtraso, diasApertura)
+                    val idLimpio = idEditable.trim().ifBlank { item?.id ?: idEditable }
                     if (mostrarCamposExtra) guardarContactosRegistro(
-                        contactosDao, item?.id, idEditable,
+                        contactosDao, item?.id, idLimpio,
                         RegistroContactosEntity(
-                            id = idEditable, numTT2 = numTT2.trim(), numCasa = numCasa.trim(),
+                            id = idLimpio, numTT2 = numTT2.trim(), numCasa = numCasa.trim(),
                             ref1Nombre = ref1Nombre.trim(), ref1Relacion = ref1Relacion.trim(),
                             ref2Nombre = ref2Nombre.trim(), ref2Relacion = ref2Relacion.trim(),
                             ref3Nombre = ref3Nombre.trim(), ref3Relacion = ref3Relacion.trim(),
