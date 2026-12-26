@@ -49,6 +49,13 @@ class SmsRepeatWorker(appContext: Context, workerParams: WorkerParameters) : Cor
             if (!vistos.add(ultimos10Digitos(telefono))) continue
             val mensaje = SmsHelper.armarMensaje(plantilla, r.nombre, r.requisito, agente, contacto)
             SmsHelper.enviarSms(applicationContext, subId, telefono, mensaje)
+            if (fuente == FuenteSms.TT) {
+                val oferta = MensajesCobranza.ofertaDescuento(r.descuentoPago, r.descuentoAhorro)
+                if (oferta != null) {
+                    delay(4_000L)
+                    SmsHelper.enviarSms(applicationContext, subId, telefono, oferta)
+                }
+            }
             if (i < registros.lastIndex) delay(delaySegundos * 1000L)
         }
 

@@ -558,10 +558,11 @@ class DriveCloudSync(
 
     private fun adaptadorMatrizExtra(): SyncModuleAdapter = object : SyncModuleAdapter {
         override val nombre = "matriz_extra"
-        override val etiqueta = "Matriz (Ref3, Ref4, Día pago, Atraso, Apertura, Monto)"
+        override val etiqueta = "Matriz (Ref3, Ref4, Día pago, Descuento hoy, Atraso, Monto)"
         private val dao = database.matrizDao()
 
         override suspend fun readLocal(): Map<String, JSONObject> {
+            val hoy = DateUtils.hoyClaveYyyyMmDd()
             val mapa = LinkedHashMap<String, JSONObject>()
             for (m in dao.getTodosParaSync()) {
                 val r3 = m.ref3?.trim().orEmpty()
@@ -571,7 +572,10 @@ class DriveCloudSync(
                 val da = m.diasAtraso?.trim().orEmpty()
                 val dap = m.diasApertura?.trim().orEmpty()
                 val mc = m.montoCobrado
-                if (r3.isEmpty() && r4.isEmpty() && dp.isEmpty() && dl.isEmpty() && da.isEmpty() && dap.isEmpty() && mc == null) continue
+                val descP = m.descuentoPago?.trim()?.removePrefix("$")?.trim().orEmpty()
+                val descA = m.descuentoAhorro?.trim()?.removePrefix("$")?.trim().orEmpty()
+                val descFecha = if (descP.isNotEmpty() || descA.isNotEmpty()) hoy else ""
+                if (r3.isEmpty() && r4.isEmpty() && dp.isEmpty() && dl.isEmpty() && da.isEmpty() && dap.isEmpty() && mc == null && descP.isEmpty() && descA.isEmpty()) continue
                 mapa[m.id] = JSONObject().apply {
                     put("ref3", r3)
                     put("ref4", r4)
@@ -580,6 +584,9 @@ class DriveCloudSync(
                     put("diasAtraso", da)
                     put("diasApertura", dap)
                     if (mc != null) put("montoCobrado", mc) else put("montoCobrado", JSONObject.NULL)
+                    put("descuentoPago", descP)
+                    put("descuentoAhorro", descA)
+                    put("descuentoFecha", descFecha)
                 }
             }
             return mapa
@@ -587,6 +594,8 @@ class DriveCloudSync(
 
         override suspend fun upsertLocal(key: String, data: JSONObject): Boolean {
             if (dao.getById(key) == null) return false
+            val hoy = DateUtils.hoyClaveYyyyMmDd()
+            val descVigente = data.optString("descuentoFecha").trim() == hoy
             dao.actualizarCamposExtraDesdeNube(
                 id = key,
                 ref3 = data.optString("ref3").takeIf { it.isNotBlank() },
@@ -595,14 +604,16 @@ class DriveCloudSync(
                 domicilioLaboral = data.optString("domicilioLaboral").takeIf { it.isNotBlank() },
                 diasAtraso = data.optString("diasAtraso").takeIf { it.isNotBlank() },
                 diasApertura = data.optString("diasApertura").takeIf { it.isNotBlank() },
-                montoCobrado = if (data.isNull("montoCobrado")) null else data.optDouble("montoCobrado").takeUnless { it.isNaN() }
+                montoCobrado = if (data.isNull("montoCobrado")) null else data.optDouble("montoCobrado").takeUnless { it.isNaN() },
+                descuentoPago = if (descVigente) data.optString("descuentoPago").trim().takeIf { it.isNotBlank() } else null,
+                descuentoAhorro = if (descVigente) data.optString("descuentoAhorro").trim().takeIf { it.isNotBlank() } else null
             )
             return true
         }
 
         override suspend fun deleteLocal(key: String) {
             if (dao.getById(key) == null) return
-            dao.actualizarCamposExtraDesdeNube(key, null, null, null, null, null, null, null)
+            dao.actualizarCamposExtraDesdeNube(key, null, null, null, null, null, null, null, null, null)
         }
 
         override fun mergeConflict(
@@ -613,6 +624,7 @@ class DriveCloudSync(
             cloudUpdatedAt: Long,
             isFirstSync: Boolean
         ): JSONObject {
+            val hoy = DateUtils.hoyClaveYyyyMmDd()
             val camposTexto = listOf("ref3", "ref4", "diaPago", "domicilioLaboral", "diasAtraso", "diasApertura")
             val preferirNube = cloudUpdatedAt >= localUpdatedAt
             return JSONObject().apply {
@@ -635,6 +647,28 @@ class DriveCloudSync(
                     else -> lMc
                 }
                 if (mcFinal != null) put("montoCobrado", mcFinal) else put("montoCobrado", JSONObject.NULL)
+
+                val lDescVigente = local.optString("descuentoFecha").trim() == hoy
+                val cDescVigente = cloud.optString("descuentoFecha").trim() == hoy
+                val lDescP = if (lDescVigente) local.optString("descuentoPago").trim() else ""
+                val cDescP = if (cDescVigente) cloud.optString("descuentoPago").trim() else ""
+                val lDescA = if (lDescVigente) local.optString("descuentoAhorro").trim() else ""
+                val cDescA = if (cDescVigente) cloud.optString("descuentoAhorro").trim() else ""
+                val descPFinal = when {
+                    lDescP.isBlank() -> cDescP
+                    cDescP.isBlank() -> lDescP
+                    preferirNube -> cDescP
+                    else -> lDescP
+                }
+                val descAFinal = when {
+                    lDescA.isBlank() -> cDescA
+                    cDescA.isBlank() -> lDescA
+                    preferirNube -> cDescA
+                    else -> lDescA
+                }
+                put("descuentoPago", descPFinal)
+                put("descuentoAhorro", descAFinal)
+                put("descuentoFecha", if (descPFinal.isNotBlank() || descAFinal.isNotBlank()) hoy else "")
             }
         }
     }

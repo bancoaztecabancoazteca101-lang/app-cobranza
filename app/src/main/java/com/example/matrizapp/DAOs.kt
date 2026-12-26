@@ -190,10 +190,11 @@ interface MatrizDao {
     fun getAllMatriz(): Flow<List<MatrizEntity>>
     @Query("SELECT * FROM matriz_table")
     suspend fun getTodosParaSync(): List<MatrizEntity>
-    /** Actualiza SOLO los campos locales extra de Matriz recibidos desde la nube (Drive) sin tocar columnas de Sheets ni isDirty. */
+    /** Actualiza SOLO los campos locales extra de Matriz (y oferta de descuento del día) recibidos desde la nube (Drive) sin tocar columnas base de Sheets ni isDirty. */
     @Query("""UPDATE matriz_table SET ref3 = :ref3, ref4 = :ref4, diaPago = :diaPago,
         domicilioLaboral = :domicilioLaboral, diasAtraso = :diasAtraso, diasApertura = :diasApertura,
-        montoCobrado = :montoCobrado WHERE id = :id""")
+        montoCobrado = :montoCobrado, descuentoPago = :descuentoPago, descuentoAhorro = :descuentoAhorro
+        WHERE id = :id""")
     suspend fun actualizarCamposExtraDesdeNube(
         id: String,
         ref3: String?,
@@ -202,7 +203,9 @@ interface MatrizDao {
         domicilioLaboral: String?,
         diasAtraso: String?,
         diasApertura: String?,
-        montoCobrado: Double?
+        montoCobrado: Double?,
+        descuentoPago: String?,
+        descuentoAhorro: String?
     ): Int
     @Query("SELECT * FROM matriz_table WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): MatrizEntity?

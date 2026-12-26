@@ -182,6 +182,27 @@ fun MatrizDetailDialog(
             item.folioP?.takeIf { it.isNotBlank() }?.let { "CU: $it" }
         )
         if (datos.isNotEmpty()) Text(datos.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall)
+        val descP = item.descuentoPago?.trim()?.removePrefix("$")?.trim().orEmpty()
+        val descA = item.descuentoAhorro?.trim()?.removePrefix("$")?.trim().orEmpty()
+        if (descP.isNotBlank() || descA.isNotBlank()) {
+            Surface(
+                color = ClayGreenContainer,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = buildString {
+                        append("Oferta descuento hoy: ")
+                        if (descP.isNotBlank()) append("paga \$$descP")
+                        if (descP.isNotBlank() && descA.isNotBlank()) append(" · ")
+                        if (descA.isNotBlank()) append("ahorra \$$descA")
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
         ColoniaLabel(ubicacion = item.ubicacion, style = MaterialTheme.typography.bodySmall, compacto = true)
         if (!item.observaciones.isNullOrBlank()) Text("Observaciones: ${item.observaciones}", style = MaterialTheme.typography.bodySmall)
         if (!item.ubicacion.isNullOrBlank() && item.ubicacion != "N/A") ContactActionsRow(numTT = null, ubicacion = item.ubicacion)

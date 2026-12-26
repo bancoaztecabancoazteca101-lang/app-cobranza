@@ -3,7 +3,10 @@ import com.google.api.services.sheets.v4.Sheets
 import com.google.api.services.sheets.v4.model.BatchUpdateSpreadsheetRequest
 import com.google.api.services.sheets.v4.model.DeleteDimensionRequest
 import com.google.api.services.sheets.v4.model.DimensionRange
+import com.google.api.services.sheets.v4.model.GridProperties
 import com.google.api.services.sheets.v4.model.Request
+import com.google.api.services.sheets.v4.model.SheetProperties
+import com.google.api.services.sheets.v4.model.UpdateSheetPropertiesRequest
 import com.google.api.services.sheets.v4.model.ValueRange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -33,18 +36,50 @@ class SheetsRepository(
         matrizDao.limpiarDescuentoPendiente(item.id, item.descuentoPago, item.descuentoAhorro)
     }
 
-    suspend fun updateSheetCell(sheetName: String, column: String, rowIndex: Int, value: Any?) = withContext(Dispatchers.IO) {
-        val range = "$sheetName!$column$rowIndex"
+    suspend fun updateSheetCell(
+        sheetName: String,
+        column: String,
+        rowIndex: Int,
+        value: Any?,
+        rawInput: Boolean = false
+    ) = withContext(Dispatchers.IO) {
+        val realName = resolveSheetName(sheetName)
+        val range = "'$realName'!$column$rowIndex"
         val body = ValueRange().setValues(listOf(listOf(value ?: "")))
         sheetsService.spreadsheets().values().update(Constants.SPREADSHEET_ID, range, body)
-            .setValueInputOption("USER_ENTERED").execute()
+            .setValueInputOption(if (rawInput) "RAW" else "USER_ENTERED").execute()
         Unit
     }
 
+    /** Garantiza que la hoja [sheetName] tenga al menos [minColumnas] columnas en su cuadrícula
+     *  (ej. 19 para llegar a la columna S) para que escribir Q/R/S nunca falle por "exceeds grid limits". */
+    suspend fun asegurarColumnasMinimas(sheetName: String, minColumnas: Int) = withContext(Dispatchers.IO) {
+        val realName = resolveSheetName(sheetName)
+        val meta = sheetsService.spreadsheets().get(Constants.SPREADSHEET_ID)
+            .setFields("sheets.properties(sheetId,title,gridProperties)").execute()
+        val props = meta.sheets.orEmpty().firstOrNull { it.properties?.title == realName }?.properties ?: return@withContext
+        val actuales = props.gridProperties?.columnCount ?: 0
+        if (actuales >= minColumnas) return@withContext
+        val req = Request().setUpdateSheetProperties(
+            UpdateSheetPropertiesRequest()
+                .setProperties(
+                    SheetProperties()
+                        .setSheetId(props.sheetId)
+                        .setGridProperties(GridProperties().setColumnCount(minColumnas))
+                )
+                .setFields("gridProperties.columnCount")
+        )
+        sheetsService.spreadsheets().batchUpdate(
+            Constants.SPREADSHEET_ID,
+            BatchUpdateSpreadsheetRequest().setRequests(listOf(req))
+        ).execute()
+    }
+
     private fun getSheetIdByTitle(sheetName: String): Int? {
+        val realName = resolveSheetName(sheetName)
         val meta = sheetsService.spreadsheets().get(Constants.SPREADSHEET_ID)
             .setFields("sheets.properties").execute()
-        return meta.sheets.orEmpty().firstOrNull { it.properties?.title == sheetName }?.properties?.sheetId
+        return meta.sheets.orEmpty().firstOrNull { it.properties?.title == realName }?.properties?.sheetId
     }
 
     suspend fun deleteRowById(sheetName: String, id: String, idColumn: String): Boolean = withContext(Dispatchers.IO) {
@@ -442,7 +477,8 @@ class SheetsRepository(
             val ruta = cell(row, Constants.MatrizCols.RUTA)
             val folioP = cell(row, Constants.MatrizCols.FOLIOP)
             // Oferta de descuento compartida por la hoja (columnas Q, R, S): solo vale si su fecha es HOY.
-            val vigenteHoy = cell(row, Constants.MatrizCols.DESC_FECHA)?.filter { it.isDigit() } == hoyClave
+            val fechaDescRaw = cell(row, Constants.MatrizCols.DESC_FECHA)?.filter { it.isDigit() }
+            val vigenteHoy = fechaDescRaw == hoyClave
             val descPago = if (vigenteHoy) cell(row, Constants.MatrizCols.DESC_PAGO)?.trim()?.takeIf { it.isNotEmpty() } else null
             val descAhorro = if (vigenteHoy) cell(row, Constants.MatrizCols.DESC_AHORRO)?.trim()?.takeIf { it.isNotEmpty() } else null
             if (id in idsExistentes) {
@@ -450,8 +486,12 @@ class SheetsRepository(
                 // toca descuentoPago/descuentoAhorro, así que no hay carrera posible con un
                 // guardado local de la oferta de descuento que ocurra mientras este pull corre.
                 matrizDao.actualizarDesdeSheet(id, nombre, semana, requisito, numTT, ref1, ref2, observaciones, estado, ubicacion, imagenUrl, imagenUrl2, fechaSerial, hora, ruta, folioP)
-                // El descuento va en una consulta aparte y condicionada (no pisa cambios locales sin subir ni escribe si ya es igual).
-                if (descPago != null || descAhorro != null || id in idsConDescuentoLocal) matrizDao.actualizarDescuentoDesdeSheet(id, descPago, descAhorro)
+                // Aplica el descuento de Sheets si está vigente hoy; nunca borra un descuento local/Drive
+                // solo porque Q/R/S vengan en blanco (solo limpia si la fecha en Sheets es de un día anterior).
+                val fechaVencidaEnSheet = !fechaDescRaw.isNullOrBlank() && fechaDescRaw != hoyClave
+                if (descPago != null || descAhorro != null || (fechaVencidaEnSheet && id in idsConDescuentoLocal)) {
+                    matrizDao.actualizarDescuentoDesdeSheet(id, descPago, descAhorro)
+                }
             } else {
                 // Registro nuevo que recién llega del Sheet (aún no existía en Room) -- no puede
                 // tener oferta local capturada todavía, descuentoPago/descuentoAhorro quedan en

@@ -13,9 +13,10 @@ class SyncWorker(appContext: Context, workerParams: WorkerParameters) : Coroutin
 
     private suspend fun escribirEncabezadosDescuento(repository: SheetsRepository) {
         if (encabezadosDescuentoEscritos) return
-        repository.updateSheetCell(Constants.SHEET_MATRIZ, "Q", 1, "DESCUENTO PAGO")
-        repository.updateSheetCell(Constants.SHEET_MATRIZ, "R", 1, "DESCUENTO AHORRO")
-        repository.updateSheetCell(Constants.SHEET_MATRIZ, "S", 1, "DESCUENTO FECHA")
+        repository.asegurarColumnasMinimas(Constants.SHEET_MATRIZ, 19)
+        repository.updateSheetCell(Constants.SHEET_MATRIZ, "Q", 1, "DESCUENTO PAGO", rawInput = true)
+        repository.updateSheetCell(Constants.SHEET_MATRIZ, "R", 1, "DESCUENTO AHORRO", rawInput = true)
+        repository.updateSheetCell(Constants.SHEET_MATRIZ, "S", 1, "DESCUENTO FECHA", rawInput = true)
         encabezadosDescuentoEscritos = true
     }
 
@@ -23,14 +24,14 @@ class SyncWorker(appContext: Context, workerParams: WorkerParameters) : Coroutin
      *  Devuelve true si no había nada pendiente o se subió bien; false si falló (para programar reintento). */
     private suspend fun subirDescuentoSiPendiente(repository: SheetsRepository, item: MatrizEntity, fila: Int): Boolean {
         if (!item.descuentoPendiente) return true
-        val pago = item.descuentoPago.orEmpty()
-        val ahorro = item.descuentoAhorro.orEmpty()
+        val pago = item.descuentoPago?.trim()?.removePrefix("$")?.trim().orEmpty()
+        val ahorro = item.descuentoAhorro?.trim()?.removePrefix("$")?.trim().orEmpty()
         val fecha = if (pago.isNotBlank() || ahorro.isNotBlank()) DateUtils.hoyClaveYyyyMmDd() else ""
         return try {
             escribirEncabezadosDescuento(repository)
-            repository.updateSheetCell(Constants.SHEET_MATRIZ, "Q", fila, pago)
-            repository.updateSheetCell(Constants.SHEET_MATRIZ, "R", fila, ahorro)
-            repository.updateSheetCell(Constants.SHEET_MATRIZ, "S", fila, fecha)
+            repository.updateSheetCell(Constants.SHEET_MATRIZ, "Q", fila, pago, rawInput = true)
+            repository.updateSheetCell(Constants.SHEET_MATRIZ, "R", fila, ahorro, rawInput = true)
+            repository.updateSheetCell(Constants.SHEET_MATRIZ, "S", fila, fecha, rawInput = true)
             repository.marcarDescuentoSubido(item)
             true
         } catch (e: Exception) {

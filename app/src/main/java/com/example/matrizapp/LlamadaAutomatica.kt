@@ -306,17 +306,35 @@ internal suspend fun procesarClienteLlamadaAutomatica(context: Context, r: Matri
         huboLlamada = true
         val titularSiguePendiente = if (estadoActual == null) true else estadoActual.invoke()?.let { !esPagado(it) } == true
         val smsTtOk = titularSiguePendiente && smsPermitido(r.numTT)
-        if (smsTtOk) SmsHelper.enviarSms(context, subIdSms, r.numTT, MensajesCobranza.paraTT(plantillaDao, r.nombre, r.requisito, sem, variante))
-        else resumen.appendLine("• SMS a TT omitido: ese número ya recibió un SMS automático hace menos de 30 min")
-        // Oferta de descuento del día: se agrega como línea extra después del SMS normal,
-        // solo al titular -- nunca a Ref1/Ref2 (ver el forEach de telefonosReferencia abajo,
-        // que no la toca). Si no hay descuentoPago/descuentoAhorro capturados hoy, no manda nada.
-        val oferta = MensajesCobranza.ofertaDescuento(r.descuentoPago, r.descuentoAhorro)
-        if (oferta != null && smsTtOk && (estadoActual == null || estadoActual.invoke()?.let { !esPagado(it) } == true)) {
-            SmsHelper.enviarSms(context, subIdSms, r.numTT, oferta)
-            resumen.appendLine("• Oferta de descuento SÍ enviada (pago=${r.descuentoPago}, ahorro=${r.descuentoAhorro})")
+        if (smsTtOk) {
+            val smsNormalEnviado = SmsHelper.enviarSms(context, subIdSms, r.numTT, MensajesCobranza.paraTT(plantillaDao, r.nombre, r.requisito, sem, variante))
+            if (!smsNormalEnviado) resumen.appendLine("• SMS normal a TT falló al enviarse (revisa permisos o SIM SMS)")
         } else {
-            resumen.appendLine("• Oferta de descuento NO enviada -- descuentoPago='${r.descuentoPago}' / descuentoAhorro='${r.descuentoAhorro}' (falta uno o los dos)")
+            resumen.appendLine("• SMS a TT omitido: ese número ya recibió un SMS automático hace menos de 30 min")
+        }
+        // Oferta de descuento del día: se manda como segundo SMS al titular tras 4 segundos
+        // de pausa para evitar que el módem o el operador descarten el segundo SMS multiparte
+        // enviado en el mismo milisegundo. Nunca se manda a referencias.
+        val oferta = MensajesCobranza.ofertaDescuento(r.descuentoPago, r.descuentoAhorro)
+        when {
+            oferta == null -> {
+                resumen.appendLine("• Oferta de descuento NO enviada (sin captura hoy: pago='${r.descuentoPago.orEmpty()}', ahorro='${r.descuentoAhorro.orEmpty()}')")
+            }
+            !smsTtOk -> {
+                resumen.appendLine("• Oferta de descuento omitida junto con el SMS normal (bloqueo de 30 min o cliente Pagado)")
+            }
+            estadoActual != null && estadoActual.invoke()?.let { !esPagado(it) } != true -> {
+                resumen.appendLine("• Oferta de descuento omitida: cliente marcado Pagado")
+            }
+            else -> {
+                delay(4_000L)
+                val ofertaEnviada = SmsHelper.enviarSms(context, subIdSms, r.numTT, oferta)
+                if (ofertaEnviada) {
+                    resumen.appendLine("• Oferta de descuento SÍ enviada (pago=${r.descuentoPago}, ahorro=${r.descuentoAhorro})")
+                } else {
+                    resumen.appendLine("• Oferta de descuento FALLÓ al enviarse (SmsManager rechazó el envío; revisa permiso SMS / SIM)")
+                }
+            }
         }
     } else {
         resumen.appendLine(if (r.numTT.isBlank()) "• Sin NumTT -- no se llamó ni se mandó nada al titular" else "• TT contactado hace menos de 15 min -- se omite para no repetir")

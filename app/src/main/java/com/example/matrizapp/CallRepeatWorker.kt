@@ -69,6 +69,13 @@ class CallRepeatWorker(appContext: Context, workerParams: WorkerParameters) : Co
             if (enviarSmsAlColgar && plantillaSms.isNotBlank()) {
                 val mensaje = SmsHelper.armarMensaje(plantillaSms, registro.nombre, registro.requisito, agenteSms, contactoSms)
                 SmsHelper.enviarSms(applicationContext, subId, telefono, mensaje)
+                if (tipo == TipoLlamada.TT) {
+                    val oferta = MensajesCobranza.ofertaDescuento(registro.descuentoPago, registro.descuentoAhorro)
+                    if (oferta != null) {
+                        delay(4_000L)
+                        SmsHelper.enviarSms(applicationContext, subId, telefono, oferta)
+                    }
+                }
             }
 
             if (i < ids.size - 1) delay(segundosEntreLlamadas * 1000L)
