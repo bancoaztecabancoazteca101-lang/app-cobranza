@@ -57,14 +57,20 @@ import kotlin.coroutines.resume
 // al guardar se lee su contenido con OCR en segundo plano y ese texto se usa solo para la búsqueda.
 // ============================================================
 
-/** Un archivo adjunto a una nota. [ocr] = texto leído del archivo (null = todavía sin leer). */
-data class AdjuntoInfo(val nombre: String, val ruta: String, val mime: String, val ocr: String? = null)
+/** Un archivo adjunto a una nota. [ocr] = texto leído del archivo (null = todavía sin leer). [driveUrl] = copia en Drive para otros teléfonos. */
+data class AdjuntoInfo(val nombre: String, val ruta: String, val mime: String, val ocr: String? = null, val driveUrl: String? = null)
 
 fun parseAdjuntos(json: String): List<AdjuntoInfo> = try {
     val arr = JSONArray(json)
     (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
-        AdjuntoInfo(o.optString("nombre"), o.optString("ruta"), o.optString("mime"), if (o.has("ocr")) o.optString("ocr") else null)
+        AdjuntoInfo(
+            nombre = o.optString("nombre"),
+            ruta = o.optString("ruta"),
+            mime = o.optString("mime"),
+            ocr = if (o.has("ocr") && !o.isNull("ocr")) o.optString("ocr") else null,
+            driveUrl = if (o.has("driveUrl") && !o.isNull("driveUrl")) o.optString("driveUrl").takeIf { it.isNotBlank() } else null
+        )
     }
 } catch (e: Exception) { emptyList() }
 
@@ -74,6 +80,7 @@ fun adjuntosAJson(lista: List<AdjuntoInfo>): String {
         arr.put(JSONObject().apply {
             put("nombre", a.nombre); put("ruta", a.ruta); put("mime", a.mime)
             if (a.ocr != null) put("ocr", a.ocr)
+            if (!a.driveUrl.isNullOrBlank()) put("driveUrl", a.driveUrl)
         })
     }
     return arr.toString()
@@ -351,6 +358,7 @@ private fun EditorInformacion(nota: InformacionEntity?, dao: InformacionDao, onC
             }
             originales.filter { o -> finales.none { it.ruta == o.ruta } }.forEach { File(it.ruta).delete() } // archivos que se quitaron
             indexarAdjuntosPendientes(dao, nota?.id ?: id)
+            DriveCloudSync.programarSyncRapida(context)
             onCerrar()
         }
     }

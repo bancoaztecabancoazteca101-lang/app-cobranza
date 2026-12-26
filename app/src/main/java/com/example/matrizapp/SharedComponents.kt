@@ -1032,16 +1032,19 @@ fun MatrizFullFormDialog(
                         onClick = {
                     onSave(idEditable, nombre, semana, requisito, numTT, ref1, ref2, observaciones, estado, ubicacion, fechaMillis, hora, ruta, folioP, descuentoPago, descuentoAhorro, ref3, ref4, diaPago, domicilioLaboral, diasAtraso, diasApertura)
                     val idLimpio = idEditable.trim().ifBlank { item?.id ?: idEditable }
-                    if (mostrarCamposExtra) guardarContactosRegistro(
-                        contactosDao, item?.id, idLimpio,
-                        RegistroContactosEntity(
-                            id = idLimpio, numTT2 = numTT2.trim(), numCasa = numCasa.trim(),
-                            ref1Nombre = ref1Nombre.trim(), ref1Relacion = ref1Relacion.trim(),
-                            ref2Nombre = ref2Nombre.trim(), ref2Relacion = ref2Relacion.trim(),
-                            ref3Nombre = ref3Nombre.trim(), ref3Relacion = ref3Relacion.trim(),
-                            ref4Nombre = ref4Nombre.trim(), ref4Relacion = ref4Relacion.trim()
+                    if (mostrarCamposExtra) {
+                        guardarContactosRegistro(
+                            contactosDao, item?.id, idLimpio,
+                            RegistroContactosEntity(
+                                id = idLimpio, numTT2 = numTT2.trim(), numCasa = numCasa.trim(),
+                                ref1Nombre = ref1Nombre.trim(), ref1Relacion = ref1Relacion.trim(),
+                                ref2Nombre = ref2Nombre.trim(), ref2Relacion = ref2Relacion.trim(),
+                                ref3Nombre = ref3Nombre.trim(), ref3Relacion = ref3Relacion.trim(),
+                                ref4Nombre = ref4Nombre.trim(), ref4Relacion = ref4Relacion.trim()
+                            )
                         )
-                    )
+                        DriveCloudSync.programarSyncRapida(context)
+                    }
                         },
                         enabled = nombre.isNotBlank() && idEditable.isNotBlank()
                     ) { Text("Guardar") }

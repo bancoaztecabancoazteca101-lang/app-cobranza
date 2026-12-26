@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
                                 runCatching { container.backupManager.createBackup("antes_sync", uploadDrive = false) } // a Drive lo sube el respaldo periódico
                             }
                             container.repository.refreshAll()
+                            runCatching { container.driveCloudSync.sincronizarTodo(silencioso = true) }
                             ContactosGoogleSync.dispararAutomaticoSiAplica(this@MainActivity)
                         } catch (e: Exception) {
                             val detalle = e.message.orEmpty()

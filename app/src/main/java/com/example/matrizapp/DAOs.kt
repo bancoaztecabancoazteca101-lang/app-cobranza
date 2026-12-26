@@ -16,6 +16,12 @@ interface TicketPagoDao {
     @Query("DELETE FROM ticket_pago_table WHERE id = :id")
     suspend fun borrar(id: String)
 
+    @Query("SELECT * FROM ticket_pago_table ORDER BY fecha DESC")
+    suspend fun obtenerTodos(): List<TicketPagoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarReemplazando(ticket: TicketPagoEntity)
+
     // ¿Ya se guardó hoy un ticket del mismo cliente (por CU o, si no hay CU, por nombre) con el mismo monto?
     // Evita contar doble el mismo ticket si se lee otra vez.
     @Query("SELECT COUNT(*) FROM ticket_pago_table WHERE fecha >= :desde AND ABS(monto - :monto) < 0.005 AND ((:cu != '' AND cu = :cu) OR (:cu = '' AND nombre = :nombre))")
@@ -72,6 +78,9 @@ interface Sem6Dao {
     @Query("UPDATE sem6_registro_table SET colonia = :colonia WHERE hoja = :hoja AND id = :id")
     suspend fun actualizarColonia(hoja: String, id: String, colonia: String): Int
 
+    @Query("SELECT * FROM sem6_registro_table")
+    suspend fun obtenerTodos(): List<Sem6RegistroEntity>
+
     @Query("DELETE FROM sem6_registro_table WHERE hoja = :hoja AND id = :id")
     suspend fun eliminar(hoja: String, id: String): Int
 }
@@ -81,6 +90,12 @@ interface VisitaMapaDao {
     // fin EXCLUSIVO (inicio del lunes siguiente): con BETWEEN las visitas de ese lunes entrarían en la semana anterior.
     @Query("SELECT * FROM visita_mapa_table WHERE fechaDia >= :inicio AND fechaDia < :fin ORDER BY fechaDia ASC, timestamp ASC")
     fun getVisitasSemana(inicio: Long, fin: Long): Flow<List<VisitaMapaEntity>>
+
+    @Query("SELECT * FROM visita_mapa_table")
+    suspend fun obtenerTodasVisitas(): List<VisitaMapaEntity>
+
+    @Query("DELETE FROM visita_mapa_table WHERE clave = :clave AND fechaDia = :fechaDia")
+    suspend fun eliminarVisita(clave: String, fechaDia: Long)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun registrar(visita: VisitaMapaEntity)
@@ -100,6 +115,12 @@ interface VisitaMapaDao {
 
     @Query("UPDATE cartucho_dia_table SET cartuchoActivo = :cartucho WHERE fechaDia = :fechaDia")
     suspend fun setCartuchoActivo(fechaDia: Long, cartucho: Int)
+
+    @Query("SELECT * FROM cartucho_dia_table")
+    suspend fun obtenerTodosCartuchos(): List<CartuchoDiaEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarCartucho(cartucho: CartuchoDiaEntity)
 
     @Query("SELECT * FROM cartucho_dia_table WHERE fechaDia >= :inicio AND fechaDia < :fin ORDER BY fechaDia ASC")
     fun observarCartuchosSemana(inicio: Long, fin: Long): Flow<List<CartuchoDiaEntity>>
@@ -167,6 +188,22 @@ suspend fun VisitaMapaDao.registrarRegistrosDeHoy(items: List<MatrizEntity>) {
 interface MatrizDao {
     @Query("SELECT * FROM matriz_table WHERE nombre NOT LIKE '%Pase semana%' AND nombre != '' ORDER BY id ASC")
     fun getAllMatriz(): Flow<List<MatrizEntity>>
+    @Query("SELECT * FROM matriz_table")
+    suspend fun getTodosParaSync(): List<MatrizEntity>
+    /** Actualiza SOLO los campos locales extra de Matriz recibidos desde la nube (Drive) sin tocar columnas de Sheets ni isDirty. */
+    @Query("""UPDATE matriz_table SET ref3 = :ref3, ref4 = :ref4, diaPago = :diaPago,
+        domicilioLaboral = :domicilioLaboral, diasAtraso = :diasAtraso, diasApertura = :diasApertura,
+        montoCobrado = :montoCobrado WHERE id = :id""")
+    suspend fun actualizarCamposExtraDesdeNube(
+        id: String,
+        ref3: String?,
+        ref4: String?,
+        diaPago: String?,
+        domicilioLaboral: String?,
+        diasAtraso: String?,
+        diasApertura: String?,
+        montoCobrado: Double?
+    ): Int
     @Query("SELECT * FROM matriz_table WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): MatrizEntity?
     /** Descuento que llegó de la hoja (lo capturó otro teléfono). No toca registros con cambios sin subir ni escribe si ya es igual. */
@@ -407,6 +444,8 @@ interface CanalPagoDao {
 interface VelocidadDao {
     @Query("SELECT * FROM velocidad_table WHERE id = 1 LIMIT 1")
     fun getFlow(): Flow<VelocidadEntity?>
+    @Query("SELECT * FROM velocidad_table WHERE id = 1 LIMIT 1")
+    suspend fun obtener(): VelocidadEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardar(item: VelocidadEntity)
 }
@@ -415,6 +454,8 @@ interface VelocidadDao {
 interface ComisionDao {
     @Query("SELECT * FROM comision_table WHERE id = 1 LIMIT 1")
     fun getFlow(): Flow<ComisionEntity?>
+    @Query("SELECT * FROM comision_table WHERE id = 1 LIMIT 1")
+    suspend fun obtener(): ComisionEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardar(item: ComisionEntity)
 }
@@ -423,6 +464,8 @@ interface ComisionDao {
 interface BolsaGerenciaDao {
     @Query("SELECT * FROM bolsa_gerencia_table WHERE id = 1 LIMIT 1")
     fun getFlow(): Flow<BolsaGerenciaEntity?>
+    @Query("SELECT * FROM bolsa_gerencia_table WHERE id = 1 LIMIT 1")
+    suspend fun obtener(): BolsaGerenciaEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardar(item: BolsaGerenciaEntity)
 }
@@ -431,6 +474,9 @@ interface BolsaGerenciaDao {
 interface InformacionDao {
     @Query("SELECT * FROM informacion_table ORDER BY actualizado DESC")
     fun observarTodas(): Flow<List<InformacionEntity>>
+
+    @Query("SELECT * FROM informacion_table ORDER BY actualizado DESC")
+    suspend fun obtenerTodas(): List<InformacionEntity>
 
     @Query("SELECT * FROM informacion_table WHERE id = :id")
     suspend fun obtener(id: Long): InformacionEntity?

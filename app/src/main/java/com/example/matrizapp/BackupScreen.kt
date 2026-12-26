@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
@@ -18,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import java.io.File
@@ -29,6 +31,9 @@ import java.util.Locale
 fun BackupScreen(backupManager: BackupManager) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val driveCloudSync = remember { (context.applicationContext as MainApplication).container.driveCloudSync }
+    val cloudState by DriveCloudSync.estado.collectAsState()
+    var mostrarDetalleModulos by remember { mutableStateOf(false) }
     var backups by remember { mutableStateOf(backupManager.listLocalBackups()) }
     var working by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -125,9 +130,83 @@ fun BackupScreen(backupManager: BackupManager) {
     // Todo dentro de un LazyColumn: con los botones nuevos la pantalla sigue desplazándose completa.
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Text("Backup de Matriz", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(8.dp))
-            Text("Respaldo local automático y manual. Cuando hay conexión, la copia también se sube a Google Drive. Para pasar datos de un teléfono a otro: crea el backup en el primero y restáuralo en el segundo desde Drive (misma cuenta de Google) o importando el .zip.")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Nube Drive (Fuente Única)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        "Sincroniza automáticamente entre todos tus teléfonos (carpeta MATRIZ_SYNC en Drive) sin pisar datos: TT2/Casa/Nombres Ref, Ref3/Ref4/Día pago/Atraso/Apertura/Monto, Semana 6 (con fotos), Mapa/Cartuchos, Tickets, Información (con adjuntos), Plantillas SMS/WA, Reglas y Control. La SIM y los interruptores automáticos siguen siendo individuales por teléfono.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = when {
+                            cloudState.enCurso -> "Estado: Sincronizando con Drive…"
+                            cloudState.ultimoExitoMillis > 0L -> "Última sync: ${formato.format(Date(cloudState.ultimoExitoMillis))} · ${cloudState.ultimoResumen.ifBlank { "OK" }}"
+                            else -> "Estado: Aún sin sincronizar con la nube"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    cloudState.ultimoError?.let { err ->
+                        Text("Aviso: $err", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !cloudState.enCurso && !working,
+                            onClick = {
+                                scope.launch {
+                                    driveCloudSync.sincronizarTodo(silencioso = false)
+                                    ContactosGoogleSync.dispararAutomaticoSiAplica(context)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (cloudState.enCurso) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Default.CloudSync, null)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (cloudState.enCurso) "Sincronizando…" else "Sincronizar Nube ahora")
+                        }
+                        if (cloudState.detalleModulos.isNotEmpty()) {
+                            OutlinedButton(onClick = { mostrarDetalleModulos = !mostrarDetalleModulos }) {
+                                Text(if (mostrarDetalleModulos) "Ocultar" else "Detalle")
+                            }
+                        }
+                    }
+                    if (mostrarDetalleModulos && cloudState.detalleModulos.isNotEmpty()) {
+                        Divider(Modifier.padding(vertical = 4.dp))
+                        cloudState.detalleModulos.forEach { m ->
+                            val cambios = buildList {
+                                if (m.descargados > 0) add("↓${m.descargados}")
+                                if (m.subidos > 0) add("↑${m.subidos}")
+                                if (m.fusionados > 0) add("⇄${m.fusionados}")
+                                if (m.eliminados > 0) add("×${m.eliminados}")
+                            }.joinToString(" ")
+                            val linea = if (m.error != null) "ERROR: ${m.error}"
+                                else "${m.totalLocal} reg." + if (cambios.isNotBlank()) " ($cambios)" else " (al día)"
+                            Text(
+                                "• ${m.etiqueta}: $linea",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (m.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Spacer(Modifier.height(4.dp))
+            Text("Backup de Matriz (.zip)", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(4.dp))
+            Text("Copia de seguridad completa local y en Drive para recuperación de emergencia.")
         }
         item {
             Button(enabled = !working, onClick = {

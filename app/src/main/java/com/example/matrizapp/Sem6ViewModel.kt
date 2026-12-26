@@ -122,7 +122,8 @@ class Sem6ViewModel(
         viewModelScope.launch {
             try {
                 val ok = sem6Dao.actualizarEdicion(_semanaSeleccionada.value, id, seContiene, susceptible, observaciones, capital, abono, planes, visitas, diaPago, tienePlan, compromiso) > 0
-                if (!ok) _errorNotas.value = "No se encontró el registro en ${_semanaSeleccionada.value.replace("Cont-Sem-", "Semana ")}"
+                if (ok) DriveCloudSync.programarSyncRapida(appContext)
+                else _errorNotas.value = "No se encontró el registro en ${_semanaSeleccionada.value.replace("Cont-Sem-", "Semana ")}"
                 onDone(ok)
             } catch (e: Exception) {
                 _errorNotas.value = e.message ?: "No se pudo guardar"
@@ -138,12 +139,16 @@ class Sem6ViewModel(
         viewModelScope.launch {
             if (slot == 2) sem6Dao.actualizarImagen2(_semanaSeleccionada.value, id, url)
             else sem6Dao.actualizarImagen3(_semanaSeleccionada.value, id, url)
+            DriveCloudSync.programarSyncRapida(appContext)
         }
     }
 
     /** Guarda la foto del titular (queda en este teléfono). url vacía = quitarla. */
     fun guardarFotoTitular(id: String, url: String) {
-        viewModelScope.launch { sem6Dao.actualizarFotoTitular(_semanaSeleccionada.value, id, url) }
+        viewModelScope.launch {
+            sem6Dao.actualizarFotoTitular(_semanaSeleccionada.value, id, url)
+            DriveCloudSync.programarSyncRapida(appContext)
+        }
     }
 
     private val _leyendoFotoCapital = MutableStateFlow(false)
@@ -177,6 +182,7 @@ class Sem6ViewModel(
                     if (filas > 0) ok++ else fallidos++
                 } catch (e: Exception) { fallidos++ }
             }
+            if (ok > 0) DriveCloudSync.programarSyncRapida(appContext)
             _aplicandoCapital.value = false
             onDone(ok, fallidos)
         }
@@ -195,6 +201,7 @@ class Sem6ViewModel(
                     hoja = _semanaSeleccionada.value, id = id, nombre = nombre, sem = sem, req = req, cu = cu, ubicacion = ubicacion,
                     colonia = colonia, visitas = 0, ultimaFechaVisita = fechaHora, numTT = numTT
                 ))
+                DriveCloudSync.programarSyncRapida(appContext)
                 onDone(true)
             } catch (e: Exception) {
                 _errorRegistro.value = e.message ?: "No se pudo agregar"
@@ -215,6 +222,7 @@ class Sem6ViewModel(
                 if (ok) {
                     // Marca permanente: el generador no debe volver a crear este registro desde Matriz.
                     cacheStore.marcarEliminado(id, _semanaSeleccionada.value)
+                    DriveCloudSync.programarSyncRapida(appContext)
                 } else {
                     _errorRegistro.value = "No se encontró el registro en ${_semanaSeleccionada.value.replace("Cont-Sem-", "Semana ")}"
                 }

@@ -53,6 +53,9 @@ interface ReglaSemanaDao {
     @Update
     suspend fun actualizar(regla: ReglaSemanaEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarReemplazando(regla: ReglaSemanaEntity)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertarSiNoExiste(reglas: List<ReglaSemanaEntity>)
 

@@ -9,8 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,6 +24,10 @@ import java.util.Locale
 fun DiagnosticoScreen(viewModel: DiagnosticoViewModel) {
     LaunchedEffect(Unit) { viewModel.reportarEsteDispositivo() }
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val driveCloudSync = remember { (context.applicationContext as MainApplication).container.driveCloudSync }
+    val cloudState by DriveCloudSync.estado.collectAsState()
     val verificando by viewModel.verificando.collectAsState()
     val resultado by viewModel.resultadoVerificacion.collectAsState()
     val errorVerificacion by viewModel.errorVerificacion.collectAsState()
@@ -45,6 +51,34 @@ fun DiagnosticoScreen(viewModel: DiagnosticoViewModel) {
                 Spacer(Modifier.height(4.dp))
                 Text(DeviceInfo.modelo())
                 Text("Build: ${DeviceInfo.buildId}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Nube Drive (Fuente Única)", fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        cloudState.enCurso -> "Sincronizando módulos con MATRIZ_SYNC…"
+                        cloudState.ultimoExitoMillis > 0L -> "Última sync: ${formatoFecha.format(Date(cloudState.ultimoExitoMillis))} · ${cloudState.ultimoResumen.ifBlank { "OK" }}"
+                        else -> "Aún sin sincronizar con Drive."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                cloudState.ultimoError?.let {
+                    Text("Error: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    onClick = { scope.launch { driveCloudSync.sincronizarTodo(silencioso = false) } },
+                    enabled = !cloudState.enCurso
+                ) {
+                    if (cloudState.enCurso) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (cloudState.enCurso) "Sincronizando…" else "Sincronizar Nube ahora")
+                }
             }
         }
 

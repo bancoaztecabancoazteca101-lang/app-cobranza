@@ -114,6 +114,7 @@ class SyncAutoWorker(appContext: Context, params: WorkerParameters) : CoroutineW
         try {
             val container = (applicationContext as MainApplication).container
             container.repository.refreshAll()
+            runCatching { container.driveCloudSync.sincronizarTodo(silencioso = true) }
             ContactosGoogleSync.sincronizarAutomaticoHoy(applicationContext)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

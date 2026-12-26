@@ -55,6 +55,12 @@ interface PlantillaSmsDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertarIgnorando(plantillas: List<PlantillaSmsEntity>)
 
+    @Query("SELECT * FROM plantilla_sms_table ORDER BY tipo, semana, slot")
+    suspend fun obtenerTodas(): List<PlantillaSmsEntity>
+
+    @Query("UPDATE plantilla_sms_table SET texto = :texto WHERE tipo = :tipo AND semana = :semana AND slot = :slot")
+    suspend fun actualizarTextoPorClave(tipo: String, semana: Int, slot: Int, texto: String): Int
+
     @Query("SELECT COUNT(*) FROM plantilla_sms_table")
     suspend fun contar(): Int
 }
