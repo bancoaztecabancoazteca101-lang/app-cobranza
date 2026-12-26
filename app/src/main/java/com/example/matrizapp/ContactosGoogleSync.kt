@@ -1,12 +1,15 @@
 package com.example.matrizapp
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ContentProviderOperation
 import android.content.ContentResolver
 import android.content.ContentUris
-import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.GroupMembership
 import android.provider.ContactsContract.CommonDataKinds.Note
@@ -15,7 +18,16 @@ import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.Groups
 import android.provider.ContactsContract.RawContacts
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -98,9 +110,9 @@ data class ResultadoSyncContactos(
     val actualizados: Int,
     val sinCambios: Int,
     val yaExistianOmitidos: Int,
-    val omitidosPersonal: Int,
     val sinTelefono: Int,
     val errores: Int,
+    val primerError: String? = null,
     val cancelado: Boolean = false
 ) {
     fun textoResumen(): String = buildString {
@@ -111,9 +123,11 @@ data class ResultadoSyncContactos(
         append(" · Actualizados: ").append(actualizados)
         append(" · Al día: ").append(sinCambios)
         if (yaExistianOmitidos > 0) append(" · Existentes omitidos: ").append(yaExistianOmitidos)
-        if (omitidosPersonal > 0) append(" · Personal protegido: ").append(omitidosPersonal)
         if (sinTelefono > 0) append(" · Sin teléfono: ").append(sinTelefono)
-        if (errores > 0) append(" · Errores: ").append(errores)
+        if (errores > 0) {
+            append(" · Errores: ").append(errores)
+            if (!primerError.isNullOrBlank()) append("\nDetalle: ").append(primerError)
+        }
     }
 }
 
@@ -122,13 +136,18 @@ data class EstadoSyncContactos(
     val origen: String = "",
     val procesados: Int = 0,
     val total: Int = 0,
+    val creados: Int = 0,
+    val actualizados: Int = 0,
+    val sinCambios: Int = 0,
+    val errores: Int = 0,
     val ultimoResumen: String? = null,
     val ultimaFechaMs: Long = 0L,
     val ultimoError: String? = null
 )
 
 /**
- * Sincronizador directo a Contactos de Google vía Android ContactsContract.
+ * Sincronizador directo a la cuenta general de Contactos de Google vía Android ContactsContract
+ * (sin etiquetas personalizadas; agrega al grupo del sistema "My Contacts" si existe).
  *
  * Nomenclatura aplicada (por prioridad para evitar duplicados cuando un número se repite):
  * - TT (1)     -> Tt1/NOMBRE
@@ -136,19 +155,20 @@ data class EstadoSyncContactos(
  * - Casa       -> Casa/NOMBRE
  * - Ref 1..4   -> Ref1/NOMBRE .. Ref4/NOMBRE
  *
- * Cada contacto creado se vincula directamente a la cuenta de Google (`com.google`) y a la
- * etiqueta/grupo "Matriz", con una marca en Notas (`MATRIZ_SYNC:<id>:<slot>`) que permite
- * actualizarlo en el futuro sin tocar nunca contactos personales del teléfono.
+ * Solo inspecciona contactos de la cuenta de Google destino (ignora cuentas de WhatsApp,
+ * WhatsApp Business, Telegram, etc. para que nunca bloqueen la creación o actualización).
+ * Si un teléfono ya existe en la cuenta de Google y `actualizarExistentes = true`, lo actualiza
+ * tal cual está en los registros de la app.
  */
 object ContactosGoogleSync {
-    const val NOMBRE_GRUPO_MATRIZ = "Matriz"
     private const val PREFIJO_TAG = "MATRIZ_SYNC:"
-    private val PREFIJOS_MATRIZ = listOf("Tt1/", "Tt2/", "Casa/", "Ref1/", "Ref2/", "Ref3/", "Ref4/")
+    internal const val WORK_MANUAL_NAME = "contactos_google_sync_manual"
+    internal const val NOTIF_CHANNEL_ID = "contactos_google_sync"
+    internal const val NOTIF_ID = 7320
 
     private val syncMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var autoDebounceJob: Job? = null
-    @Volatile private var manualJob: Job? = null
 
     private val _estado = MutableStateFlow(EstadoSyncContactos())
     val estado: StateFlow<EstadoSyncContactos> = _estado
@@ -230,7 +250,8 @@ object ContactosGoogleSync {
                 soloHoy = true,
                 crearNuevos = crearNuevos,
                 actualizarExistentes = actualizarExistentes,
-                origen = "Automático (hoy)"
+                origen = "Automático (hoy)",
+                onProgreso = null
             )
         } finally {
             syncMutex.unlock()
@@ -238,9 +259,9 @@ object ContactosGoogleSync {
     }
 
     /**
-     * Ejecución manual (botón "Sincronizar hoy ahora" o "Sincronizar toda la Matriz ahora").
-     * Cancela cualquier debounce automático pendiente y espera al Mutex global para garantizar
-     * que nunca se pisen automático y manual.
+     * Ejecución manual vía WorkManager en primer plano (con notificación de progreso), así
+     * Android no mata el proceso al apagar la pantalla o cambiar de app aunque sean miles de
+     * clientes. Cancela cualquier debounce automático pendiente.
      */
     fun ejecutarManual(
         context: Context,
@@ -252,21 +273,54 @@ object ContactosGoogleSync {
         val appCtx = context.applicationContext
         autoDebounceJob?.cancel()
         if (_estado.value.enCurso) return
-        manualJob = scope.launch {
-            syncMutex.withLock {
-                ejecutarInterno(
-                    context = appCtx,
-                    soloHoy = soloHoy,
-                    crearNuevos = crearNuevos,
-                    actualizarExistentes = actualizarExistentes,
-                    origen = origen
+        _estado.value = _estado.value.copy(
+            enCurso = true,
+            origen = origen,
+            procesados = 0,
+            total = 0,
+            creados = 0,
+            actualizados = 0,
+            sinCambios = 0,
+            errores = 0,
+            ultimoError = null
+        )
+        val req = OneTimeWorkRequestBuilder<ContactosGoogleSyncWorker>()
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setInputData(
+                workDataOf(
+                    ContactosGoogleSyncWorker.KEY_SOLO_HOY to soloHoy,
+                    ContactosGoogleSyncWorker.KEY_CREAR_NUEVOS to crearNuevos,
+                    ContactosGoogleSyncWorker.KEY_ACTUALIZAR_EXISTENTES to actualizarExistentes,
+                    ContactosGoogleSyncWorker.KEY_ORIGEN to origen
                 )
-            }
-        }
+            )
+            .build()
+        WorkManager.getInstance(appCtx).enqueueUniqueWork(WORK_MANUAL_NAME, ExistingWorkPolicy.KEEP, req)
     }
 
-    fun cancelarManual() {
-        manualJob?.cancel()
+    fun cancelarManual(context: Context) {
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK_MANUAL_NAME)
+    }
+
+    internal suspend fun ejecutarDesdeWorker(
+        context: Context,
+        soloHoy: Boolean,
+        crearNuevos: Boolean,
+        actualizarExistentes: Boolean,
+        origen: String,
+        onProgreso: (suspend (procesados: Int, total: Int, creados: Int, actualizados: Int) -> Unit)?
+    ): ResultadoSyncContactos? {
+        autoDebounceJob?.cancel()
+        return syncMutex.withLock {
+            ejecutarInterno(
+                context = context.applicationContext,
+                soloHoy = soloHoy,
+                crearNuevos = crearNuevos,
+                actualizarExistentes = actualizarExistentes,
+                origen = origen,
+                onProgreso = onProgreso
+            )
+        }
     }
 
     internal data class CandidatoContacto(
@@ -292,13 +346,13 @@ object ContactosGoogleSync {
         val allPhones10: MutableSet<String> = mutableSetOf(),
         var noteDataId: Long? = null,
         var note: String = "",
-        var tagKey: String? = null
+        var tagKey: String? = null,
+        var enMyContacts: Boolean = false
     )
 
-    private data class IndiceContactos(
-        val matrizPorTag: MutableMap<String, ContactoExistente>,
-        val matrizPorTel: MutableMap<String, ContactoExistente>,
-        val telefonosPersonales: MutableSet<String>
+    private data class IndiceContactosGoogle(
+        val porTag: MutableMap<String, ContactoExistente>,
+        val porTel: MutableMap<String, ContactoExistente>
     )
 
     private suspend fun ejecutarInterno(
@@ -306,7 +360,8 @@ object ContactosGoogleSync {
         soloHoy: Boolean,
         crearNuevos: Boolean,
         actualizarExistentes: Boolean,
-        origen: String
+        origen: String,
+        onProgreso: (suspend (procesados: Int, total: Int, creados: Int, actualizados: Int) -> Unit)?
     ): ResultadoSyncContactos? = withContext(Dispatchers.IO) {
         if (!tienePermisos(context)) {
             _estado.value = _estado.value.copy(enCurso = false, ultimoError = "Falta permiso de Contactos.")
@@ -318,14 +373,17 @@ object ContactosGoogleSync {
             return@withContext null
         }
 
-        _estado.value = _estado.value.copy(enCurso = true, origen = origen, procesados = 0, total = 0, ultimoError = null)
+        _estado.value = _estado.value.copy(
+            enCurso = true, origen = origen, procesados = 0, total = 0,
+            creados = 0, actualizados = 0, sinCambios = 0, errores = 0, ultimoError = null
+        )
         var creados = 0
         var actualizados = 0
         var sinCambios = 0
         var yaExistianOmitidos = 0
-        var omitidosPersonal = 0
         var sinTelefono = 0
         var errores = 0
+        var primerError: String? = null
         var clientesRevisados = 0
         var cancelado = false
 
@@ -344,10 +402,11 @@ object ContactosGoogleSync {
 
             clientesRevisados = objetivos.size
             _estado.value = _estado.value.copy(total = objetivos.size, procesados = 0)
+            onProgreso?.invoke(0, objetivos.size, 0, 0)
 
             val resolver = context.contentResolver
-            val grupoMatrizId = obtenerOCrearGrupoMatriz(resolver, cuenta)
-            val indice = construirIndiceContactos(resolver, cuenta)
+            val myContactsGroupId = buscarGrupoMyContacts(resolver, cuenta)
+            val indice = construirIndiceContactosGoogle(resolver, cuenta, myContactsGroupId)
             val clavesProcesadasEnLote = mutableSetOf<String>()
 
             for ((idx, item) in objetivos.withIndex()) {
@@ -367,37 +426,39 @@ object ContactosGoogleSync {
                         }
                         if (!clavesProcesadasEnLote.add(cand.clave10)) continue
 
-                        val existente = indice.matrizPorTag[cand.tagKey] ?: indice.matrizPorTel[cand.clave10]
+                        val existente = indice.porTag[cand.tagKey] ?: indice.porTel[cand.clave10]
                         if (existente != null) {
                             if (!actualizarExistentes) {
                                 yaExistianOmitidos++
-                            } else if (existente.displayName == cand.nombreMostrar && existente.phone10 == cand.clave10 && existente.note == cand.nota) {
+                            } else if (existente.displayName == cand.nombreMostrar &&
+                                existente.phone10 == cand.clave10 &&
+                                existente.note == cand.nota &&
+                                (myContactsGroupId == null || existente.enMyContacts)
+                            ) {
                                 sinCambios++
                             } else {
-                                val ok = actualizarContacto(resolver, existente, cand)
-                                if (ok) {
+                                val err = actualizarContacto(resolver, existente, cand, myContactsGroupId)
+                                if (err == null) {
                                     if (existente.phone10 != cand.clave10) {
-                                        indice.matrizPorTel.remove(existente.phone10)
-                                        indice.matrizPorTel[cand.clave10] = existente
+                                        indice.porTel.remove(existente.phone10)
+                                        indice.porTel[cand.clave10] = existente
                                     }
                                     existente.displayName = cand.nombreMostrar
                                     existente.phoneRaw = cand.telLimpio
                                     existente.phone10 = cand.clave10
                                     existente.note = cand.nota
                                     existente.tagKey = cand.tagKey
-                                    indice.matrizPorTag[cand.tagKey] = existente
+                                    if (myContactsGroupId != null) existente.enMyContacts = true
+                                    indice.porTag[cand.tagKey] = existente
                                     actualizados++
                                 } else {
                                     errores++
+                                    if (primerError == null) primerError = err
                                 }
                             }
                         } else {
                             if (!crearNuevos) continue
-                            if (cand.clave10 in indice.telefonosPersonales) {
-                                omitidosPersonal++
-                                continue
-                            }
-                            val nuevoRawId = crearContacto(resolver, cuenta, grupoMatrizId, cand)
+                            val (nuevoRawId, err) = crearContacto(resolver, cuenta, myContactsGroupId, cand)
                             if (nuevoRawId != null) {
                                 val creadoObj = ContactoExistente(
                                     rawContactId = nuevoRawId,
@@ -405,13 +466,15 @@ object ContactosGoogleSync {
                                     phoneRaw = cand.telLimpio,
                                     phone10 = cand.clave10,
                                     note = cand.nota,
-                                    tagKey = cand.tagKey
+                                    tagKey = cand.tagKey,
+                                    enMyContacts = myContactsGroupId != null
                                 )
-                                indice.matrizPorTag[cand.tagKey] = creadoObj
-                                indice.matrizPorTel[cand.clave10] = creadoObj
+                                indice.porTag[cand.tagKey] = creadoObj
+                                indice.porTel[cand.clave10] = creadoObj
                                 creados++
                             } else {
                                 errores++
+                                if (primerError == null) primerError = err
                             }
                         }
                     }
@@ -419,7 +482,16 @@ object ContactosGoogleSync {
                 if (cancelado) break
                 val hecho = idx + 1
                 if (hecho == objetivos.size || hecho % 5 == 0) {
-                    _estado.value = _estado.value.copy(procesados = hecho)
+                    _estado.value = _estado.value.copy(
+                        procesados = hecho,
+                        creados = creados,
+                        actualizados = actualizados,
+                        sinCambios = sinCambios,
+                        errores = errores
+                    )
+                }
+                if (hecho == objetivos.size || hecho % 25 == 0) {
+                    onProgreso?.invoke(hecho, objetivos.size, creados, actualizados)
                 }
             }
 
@@ -431,9 +503,9 @@ object ContactosGoogleSync {
                 actualizados = actualizados,
                 sinCambios = sinCambios,
                 yaExistianOmitidos = yaExistianOmitidos,
-                omitidosPersonal = omitidosPersonal,
                 sinTelefono = sinTelefono,
                 errores = errores,
+                primerError = primerError,
                 cancelado = cancelado
             )
             val texto = resultado.textoResumen()
@@ -444,16 +516,28 @@ object ContactosGoogleSync {
                 origen = "",
                 procesados = clientesRevisados,
                 total = clientesRevisados,
+                creados = creados,
+                actualizados = actualizados,
+                sinCambios = sinCambios,
+                errores = errores,
                 ultimoResumen = texto,
                 ultimaFechaMs = ahora,
                 ultimoError = null
             )
             resultado
         } catch (e: CancellationException) {
-            val texto = "$origen (cancelado) · Creados: $creados · Actualizados: $actualizados"
+            val texto = "$origen (cancelado) · Creados: $creados · Actualizados: $actualizados · Al día: $sinCambios"
             val ahora = System.currentTimeMillis()
             ContactosGooglePrefs.guardarResultado(context, texto, ahora)
-            _estado.value = _estado.value.copy(enCurso = false, ultimoResumen = texto, ultimaFechaMs = ahora)
+            _estado.value = _estado.value.copy(
+                enCurso = false,
+                creados = creados,
+                actualizados = actualizados,
+                sinCambios = sinCambios,
+                errores = errores,
+                ultimoResumen = texto,
+                ultimaFechaMs = ahora
+            )
             throw e
         } catch (e: Exception) {
             _estado.value = _estado.value.copy(
@@ -527,9 +611,6 @@ object ContactosGoogleSync {
         return clave10 to clave10
     }
 
-    private fun esNombreMatriz(nombre: String): Boolean =
-        PREFIJOS_MATRIZ.any { nombre.startsWith(it, ignoreCase = true) }
-
     private fun extraerTagDeNota(nota: String): String? {
         val idx = nota.indexOf(PREFIJO_TAG)
         if (idx == -1) return null
@@ -537,60 +618,63 @@ object ContactosGoogleSync {
         return resto.substringBefore(" |").substringBefore("\n").trim().takeIf { it.contains(':') }
     }
 
-    private fun obtenerOCrearGrupoMatriz(resolver: ContentResolver, cuenta: CuentaGoogleContactos): Long? {
-        try {
+    /**
+     * Busca el grupo del sistema "My Contacts" (`SYSTEM_ID = 'Contacts'`) de la cuenta de Google.
+     * Agregar nuevos contactos a este grupo garantiza que aparezcan en la lista general de
+     * Contactos de Google (sin etiquetas personalizadas) y no caigan en "Otros contactos".
+     */
+    private fun buscarGrupoMyContacts(resolver: ContentResolver, cuenta: CuentaGoogleContactos): Long? {
+        return try {
             resolver.query(
                 Groups.CONTENT_URI,
                 arrayOf(Groups._ID),
-                "${Groups.ACCOUNT_NAME} = ? AND ${Groups.ACCOUNT_TYPE} = ? AND ${Groups.TITLE} = ? AND ${Groups.DELETED} = 0",
-                arrayOf(cuenta.email, cuenta.accountType, NOMBRE_GRUPO_MATRIZ),
+                "${Groups.ACCOUNT_NAME} = ? AND ${Groups.ACCOUNT_TYPE} = ? AND ${Groups.SYSTEM_ID} = ? AND ${Groups.DELETED} = 0",
+                arrayOf(cuenta.email, cuenta.accountType, "Contacts"),
                 null
             )?.use { c ->
-                if (c.moveToFirst()) return c.getLong(0)
+                if (c.moveToFirst()) c.getLong(0) else null
             }
-            val valores = ContentValues().apply {
-                put(Groups.ACCOUNT_NAME, cuenta.email)
-                put(Groups.ACCOUNT_TYPE, cuenta.accountType)
-                put(Groups.TITLE, NOMBRE_GRUPO_MATRIZ)
-                put(Groups.GROUP_VISIBLE, 1)
-                put(Groups.SHOULD_SYNC, 1)
-            }
-            val uri = resolver.insert(Groups.CONTENT_URI, valores) ?: return null
-            return ContentUris.parseId(uri)
         } catch (_: Exception) {
-            return null
+            null
         }
     }
 
     /**
-     * Lee en memoria todos los contactos vigentes una sola vez por corrida (rápido incluso con
-     * miles de contactos): separa los administrados por Matriz (por tag o prefijo en la cuenta
-     * de Google) de los contactos personales para nunca sobrescribir ni duplicar estos últimos.
+     * Indexa únicamente los contactos vigentes de la cuenta de Google destino (ignorando
+     * cuentas de WhatsApp, WhatsApp Business, Telegram, SIM, etc.). Así ningún contacto de
+     * WhatsApp bloquea la creación en Google, y cualquier contacto previo en la cuenta de Google
+     * con ese teléfono se encuentra y actualiza tal cual está en la app.
      */
-    private fun construirIndiceContactos(resolver: ContentResolver, cuenta: CuentaGoogleContactos): IndiceContactos {
+    private fun construirIndiceContactosGoogle(
+        resolver: ContentResolver,
+        cuenta: CuentaGoogleContactos,
+        myContactsGroupId: Long?
+    ): IndiceContactosGoogle {
         val rawsEnCuentaGoogle = HashSet<Long>()
-        val rawsActivos = HashSet<Long>()
         resolver.query(
             RawContacts.CONTENT_URI,
             arrayOf(RawContacts._ID, RawContacts.ACCOUNT_NAME, RawContacts.ACCOUNT_TYPE),
-            "${RawContacts.DELETED} = 0",
-            null,
+            "${RawContacts.DELETED} = 0 AND ${RawContacts.ACCOUNT_TYPE} = ?",
+            arrayOf(cuenta.accountType),
             null
         )?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 val accName = c.getString(1)
-                val accType = c.getString(2)
-                rawsActivos.add(id)
-                if (accType == cuenta.accountType && accName.equals(cuenta.email, ignoreCase = true)) {
+                if (accName.equals(cuenta.email, ignoreCase = true)) {
                     rawsEnCuentaGoogle.add(id)
                 }
             }
         }
 
         val porRawId = HashMap<Long, ContactoExistente>()
-        val selection = "${Data.MIMETYPE} IN (?, ?, ?)"
-        val args = arrayOf(StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE)
+        val selection = "${Data.MIMETYPE} IN (?, ?, ?, ?)"
+        val args = arrayOf(
+            StructuredName.CONTENT_ITEM_TYPE,
+            Phone.CONTENT_ITEM_TYPE,
+            Note.CONTENT_ITEM_TYPE,
+            GroupMembership.CONTENT_ITEM_TYPE
+        )
         resolver.query(
             Data.CONTENT_URI,
             arrayOf(Data._ID, Data.RAW_CONTACT_ID, Data.MIMETYPE, Data.DATA1),
@@ -601,7 +685,7 @@ object ContactosGoogleSync {
             while (c.moveToNext()) {
                 val dataId = c.getLong(0)
                 val rawId = c.getLong(1)
-                if (rawId !in rawsActivos) continue
+                if (rawId !in rawsEnCuentaGoogle) continue
                 val mime = c.getString(2) ?: continue
                 val data1 = c.getString(3) ?: ""
                 val entry = porRawId.getOrPut(rawId) { ContactoExistente(rawId) }
@@ -630,34 +714,38 @@ object ContactosGoogleSync {
                             entry.tagKey = extraerTagDeNota(entry.note)
                         }
                     }
+                    GroupMembership.CONTENT_ITEM_TYPE -> {
+                        if (myContactsGroupId != null && data1.toLongOrNull() == myContactsGroupId) {
+                            entry.enMyContacts = true
+                        }
+                    }
                 }
             }
         }
 
-        val matrizPorTag = mutableMapOf<String, ContactoExistente>()
-        val matrizPorTel = mutableMapOf<String, ContactoExistente>()
-        val telefonosPersonales = mutableSetOf<String>()
+        val porTag = mutableMapOf<String, ContactoExistente>()
+        val porTel = mutableMapOf<String, ContactoExistente>()
 
         porRawId.values.forEach { entry ->
-            val esDeMatriz = entry.rawContactId in rawsEnCuentaGoogle &&
-                (entry.tagKey != null || esNombreMatriz(entry.displayName))
-            if (esDeMatriz) {
-                entry.tagKey?.let { matrizPorTag[it] = entry }
-                if (entry.phone10.isNotEmpty()) matrizPorTel[entry.phone10] = entry
-            } else {
-                telefonosPersonales.addAll(entry.allPhones10)
+            entry.tagKey?.let { porTag[it] = entry }
+            if (entry.phone10.isNotEmpty()) {
+                // Si hay dos contactos con el mismo teléfono, preferir el que ya tiene tag de Matriz.
+                val previo = porTel[entry.phone10]
+                if (previo == null || (previo.tagKey == null && entry.tagKey != null)) {
+                    porTel[entry.phone10] = entry
+                }
             }
         }
 
-        return IndiceContactos(matrizPorTag, matrizPorTel, telefonosPersonales)
+        return IndiceContactosGoogle(porTag, porTel)
     }
 
     private fun crearContacto(
         resolver: ContentResolver,
         cuenta: CuentaGoogleContactos,
-        grupoMatrizId: Long?,
+        myContactsGroupId: Long?,
         cand: CandidatoContacto
-    ): Long? {
+    ): Pair<Long?, String?> {
         return try {
             val ops = ArrayList<ContentProviderOperation>(5)
             ops.add(
@@ -689,29 +777,31 @@ object ContactosGoogleSync {
                     .withValue(Note.NOTE, cand.nota)
                     .build()
             )
-            if (grupoMatrizId != null) {
+            if (myContactsGroupId != null) {
                 ops.add(
                     ContentProviderOperation.newInsert(Data.CONTENT_URI)
                         .withValueBackReference(Data.RAW_CONTACT_ID, 0)
                         .withValue(Data.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
-                        .withValue(GroupMembership.GROUP_ROW_ID, grupoMatrizId)
+                        .withValue(GroupMembership.GROUP_ROW_ID, myContactsGroupId)
                         .build()
                 )
             }
             val results = resolver.applyBatch(ContactsContract.AUTHORITY, ops)
-            results.firstOrNull()?.uri?.let { ContentUris.parseId(it) }
-        } catch (_: Exception) {
-            null
+            val id = results.firstOrNull()?.uri?.let { ContentUris.parseId(it) }
+            id to if (id == null) "Sin ID al insertar contacto" else null
+        } catch (e: Exception) {
+            null to (e.message ?: e.javaClass.simpleName)
         }
     }
 
     private fun actualizarContacto(
         resolver: ContentResolver,
         existente: ContactoExistente,
-        cand: CandidatoContacto
-    ): Boolean {
+        cand: CandidatoContacto,
+        myContactsGroupId: Long?
+    ): String? {
         return try {
-            val ops = ArrayList<ContentProviderOperation>(3)
+            val ops = ArrayList<ContentProviderOperation>(4)
             if (existente.nameDataId != null) {
                 ops.add(
                     ContentProviderOperation.newUpdate(Data.CONTENT_URI)
@@ -766,10 +856,95 @@ object ContactosGoogleSync {
                         .build()
                 )
             }
+            if (myContactsGroupId != null && !existente.enMyContacts) {
+                ops.add(
+                    ContentProviderOperation.newInsert(Data.CONTENT_URI)
+                        .withValue(Data.RAW_CONTACT_ID, existente.rawContactId)
+                        .withValue(Data.MIMETYPE, GroupMembership.CONTENT_ITEM_TYPE)
+                        .withValue(GroupMembership.GROUP_ROW_ID, myContactsGroupId)
+                        .build()
+                )
+            }
             resolver.applyBatch(ContactsContract.AUTHORITY, ops)
-            true
-        } catch (_: Exception) {
-            false
+            null
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
         }
+    }
+}
+
+/**
+ * Worker en primer plano para ejecutar la sincronización manual (Hoy o Toda la Matriz)
+ * mostrando progreso en la barra de notificaciones, de modo que Android no corte el proceso
+ * al apagar la pantalla o cambiar de app durante lotes grandes (ej. 2,600+ clientes).
+ */
+class ContactosGoogleSyncWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        construirForegroundInfo("Preparando sincronización de contactos…", 0, 0)
+
+    override suspend fun doWork(): Result {
+        val soloHoy = inputData.getBoolean(KEY_SOLO_HOY, true)
+        val crearNuevos = inputData.getBoolean(KEY_CREAR_NUEVOS, true)
+        val actualizarExistentes = inputData.getBoolean(KEY_ACTUALIZAR_EXISTENTES, true)
+        val origen = inputData.getString(KEY_ORIGEN) ?: if (soloHoy) "Manual (hoy)" else "Manual (Toda Matriz)"
+
+        try {
+            setForeground(construirForegroundInfo("$origen: iniciando…", 0, 0))
+        } catch (_: Exception) {
+            // Si el sistema no deja promover a primer plano en ese momento, continúa igual.
+        }
+
+        ContactosGoogleSync.ejecutarDesdeWorker(
+            context = applicationContext,
+            soloHoy = soloHoy,
+            crearNuevos = crearNuevos,
+            actualizarExistentes = actualizarExistentes,
+            origen = origen,
+            onProgreso = { procesados, total, creados, actualizados ->
+                try {
+                    val texto = "$procesados / $total clientes · +$creados creados · $actualizados act."
+                    setForeground(construirForegroundInfo(texto, procesados, total))
+                } catch (_: Exception) { }
+            }
+        )
+        return Result.success()
+    }
+
+    private fun construirForegroundInfo(texto: String, procesados: Int, total: Int): ForegroundInfo {
+        val ctx = applicationContext
+        val canal = ContactosGoogleSync.NOTIF_CHANNEL_ID
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (nm.getNotificationChannel(canal) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(canal, "Sincronización de Contactos", NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+        }
+        val builder = NotificationCompat.Builder(ctx, canal)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("Contactos Google")
+            .setContentText(texto)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        if (total > 0) builder.setProgress(total, procesados, false)
+        else builder.setProgress(0, 0, true)
+
+        val notif = builder.build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            ForegroundInfo(ContactosGoogleSync.NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else ForegroundInfo(ContactosGoogleSync.NOTIF_ID, notif)
+    }
+
+    companion object {
+        const val KEY_SOLO_HOY = "solo_hoy"
+        const val KEY_CREAR_NUEVOS = "crear_nuevos"
+        const val KEY_ACTUALIZAR_EXISTENTES = "actualizar_existentes"
+        const val KEY_ORIGEN = "origen"
     }
 }
